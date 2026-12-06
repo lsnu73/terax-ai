@@ -3,7 +3,7 @@
 > 只收录有业务含义的源文件。自动生成文件、测试、构建脚本和纯配置不在此列。
 > 一个文件涉及多个功能时，第二列登记主归属，其余登记在第三列。
 > 表格是唯一数据源；目录树由 project-atlas 的 render-file-map-tree.sh 生成，不要手改。
-> 最后校验：2026-11-25
+> 最后校验：2026-12-06
 
 ## 按目录浏览
 
@@ -17,7 +17,7 @@ src-tauri/
         ├── git/
         │   ├── askpass.rs — [源代码管理] SSH askpass 临时脚本与密码环境变量注入，guard drop 清理
         │   ├── commands.rs — [源代码管理] git Tauri 命令注册；`git_push` 接受可选 passphrase（次：Git 历史与提交差异等）
-        │   ├── operations.rs — [源代码管理] `push` 支持可选 passphrase；status/diff/log/discard 等 git 操作（次：Git 历史与提交差异等）
+        │   ├── operations.rs — [源代码管理] `push` 支持可选 passphrase；跟踪配置缺失时按同名远程分支推断上游并显式推送/拉取；status/diff/log/discard 等 git 操作（次：Git 历史与提交差异等）
         │   └── process.rs — [源代码管理] git 进程封装：禁交互环境基线、`run_git_with_env` 叠加 askpass 环境（次：git 模块共用）
         ├── net/
         │   └── clients.rs — [代理] reqwest 客户端缓存，代理地址纳入缓存键（次：AI 会话）
@@ -37,7 +37,7 @@ src-tauri/
 
 src/
 ├── app/
-│   ├── App.tsx — [开发者工具] 注册 DevTools 与关闭守卫接线，协调标签页、预览、搜索目标与左右对称布局；组合 AI/终端文件投放目标并触发启动更新检查；提供左右边框拖拽阀控制器；AI 关闭后恢复当前终端焦点（次：撤销终端窗格拆分、终端链接打开、终端命令与结果块、标签内搜索、关闭窗口与系统托盘、无边框窗口与边框交互、AI面板、终端光标与焦点、应用更新）
+│   ├── App.tsx — [开发者工具] 注册 DevTools 与关闭守卫接线，协调标签页、预览、搜索目标与左右对称布局；组合 AI/终端文件投放目标并触发启动更新检查；提供左右边框拖拽阀控制器；AI 关闭后恢复当前终端焦点；`handleRefreshTab` 重启标签内全部窗格（次：撤销终端窗格拆分、终端链接打开、终端命令与结果块、标签内搜索、关闭窗口与系统托盘、无边框窗口与边框交互、AI面板、终端光标与焦点、应用更新、标签页管理）
 │   ├── components/
 │   │   ├── CloseDialogs.tsx — [关闭窗口与系统托盘] 退出/缩小到托盘选择窗口与「记住我的选择」（次：标签关闭确认）
 │   │   ├── WindowEdgeValves.tsx — [无边框窗口与边框交互] 左右边框拖拽阀：阀段开关/拖动侧栏与 AI 面板，其余边框区域交系统原生 resize（次：AI面板、文件资源管理器）
@@ -181,7 +181,8 @@ src/
 │   │   ├── NewTabMenu.tsx — [标签页管理] 新建标签类型与编码代理启动入口，菜单显示快捷键（次：快捷键提示）
 │   │   ├── TabBar.tsx — [标签页管理] 标签栏、受控右键菜单与捕获阶段外部点击关闭（次：快捷键提示）
 │   │   └── lib/
-│   │       └── useTabs.ts — [撤销终端窗格拆分] 记录拆分历史、恢复焦点、维护终端标签与 settings tab 单例（次：终端命令与结果块、标签与分屏状态、AI面板）
+│   │       ├── useTabs.ts — [撤销终端窗格拆分] 记录拆分历史、恢复焦点、维护终端标签与 settings tab 单例（次：终端命令与结果块、标签与分屏状态、AI面板）
+│   │       └── useWorkspaceCwd.ts — [标签页管理] 新建终端标签的 cwd 继承：活动终端 cwd → 最近终端 cwd → home；同时产出资源管理器根
 │   ├── terminal/
 │   │   ├── PaneTreeView.tsx — [终端链接打开] 分屏叶节点与块搜索回调透传（次：终端分屏、终端命令与结果块）
 │   │   ├── TerminalPane.tsx — [终端命令与结果块] 选区优先、块右键命中，创建局部搜索控制器并打开共享弹窗（次：终端链接打开、终端会话与渲染）
@@ -204,7 +205,7 @@ src/
 │   │   │   ├── selection/
 │   │   │   │   ├── TerminalSelectionController.ts — [终端双击选词] 指针多击状态机（500ms/±1 列）、容器阶梯层级解析、拖拽扩展与自动滚动（次：终端会话与渲染）
 │   │   │   │   └── wordSelection.ts — [终端双击选词] 纯函数分词核心：逐列分类（宽字符 spacer 继承、冒号归并）、token 化与引号/括号容器阶梯
-│   │   │   ├── useGhosttyTerminalSession.ts — [终端链接打开] 分流链接并初始化块会话；同步逻辑窗格焦点，把终端输入 focus/blur 接到 surface（次：终端命令与结果块、终端光标与焦点、终端会话与渲染）
+│   │   │   ├── useGhosttyTerminalSession.ts — [终端链接打开] 分流链接并初始化块会话；同步逻辑窗格焦点，把终端输入 focus/blur 接到 surface；重启时按最新 cwd 重建 shell（次：终端命令与结果块、终端光标与焦点、标签页管理、终端会话与渲染）
 │   │   │   └── webgl/
 │   │   │       └── WebGlTerminalSurface.ts — [终端链接打开] WebGL 链接点击、修饰键透传与输入法锚点同步；按三层焦点传递光标可见性并控制闪烁和重绘（次：终端输入法候选框定位、终端光标与焦点、终端渲染回退）
 │   │   ├── lib/
@@ -213,9 +214,10 @@ src/
 │   │   │   ├── panes.ts — [撤销终端窗格拆分] 叶节点查询、拆分与移除（次：终端链接打开）
 │   │   │   ├── pastePathMount.ts — [终端粘贴与WSL路径转换] 粘贴时把 Windows 绝对路径改写为 WSL 挂载路径（纯函数 + 工作区环境包装）（次：终端路径历史、终端光标与焦点）
 │   │   │   ├── pathHistory.ts — [终端路径历史] 目录历史记录/封顶/筛选规则与跨工作区路径归一化
+│   │   │   ├── restartCwd.ts — [标签页管理] 重启 shell 的目录选择：显式路径 > 最新上报 cwd > 首次启动目录（次：终端会话生命周期）
 │   │   │   ├── terminalCd.ts — [终端路径历史] cd 命令构造与提交（次：终端链接打开）
 │   │   │   ├── terminalLinks.ts — [终端链接打开] 定义链接修饰键与打开契约（次：终端输入）
-│   │   │   ├── terminalSessionApi.ts — [撤销终端窗格拆分] 释放被撤销窗格资源；`restartSession`/`restartAllSessions` 刷新终端让新设置生效（次：终端会话生命周期、代理）
+│   │   │   ├── terminalSessionApi.ts — [撤销终端窗格拆分] 释放被撤销窗格资源；`restartSession`/`restartAllSessions` 刷新终端让新设置生效，重启前保留最新 cwd（次：终端会话生命周期、代理、标签页管理）
 │   │   │   └── useVisiblePathHistory.ts — [终端路径历史] 组合工作区环境与 automount root，产出当前视图可见历史（次：状态栏工作区与路径）
 │   │   └── path-history/
 │   │       └── PathHistoryDialog.tsx — [终端路径历史] Ctrl+E 最近路径弹窗；长路径按 Canvas 视觉宽度压缩，原始路径继续用于选择；关闭时阻止 Radix 自动焦点还原（次：终端光标与焦点）
@@ -248,7 +250,7 @@ src/
 
 | 文件 | 主归属功能 | 次要归属 | 说明 |
 |---|---|---|---|
-| `src/app/App.tsx` | [开发者工具](features/开发者工具.md) | [撤销终端窗格拆分](features/撤销终端窗格拆分.md)、[终端链接打开](features/终端链接打开.md)、[终端命令与结果块](features/终端命令与结果块.md)、[标签内搜索](features/标签内搜索.md)、[关闭窗口与系统托盘](features/关闭窗口与系统托盘.md)、[无边框窗口与边框交互](features/无边框窗口与边框交互.md)、[AI面板](features/AI面板.md)、[终端光标与焦点](features/终端光标与焦点.md)、[应用更新](features/应用更新.md) | 注册 DevTools 与关闭守卫接线，协调标签页、预览、搜索目标与左右对称布局；组合 AI/终端文件投放目标并触发启动更新检查；提供左右边框拖拽阀控制器；AI 关闭后恢复当前终端焦点 |
+| `src/app/App.tsx` | [开发者工具](features/开发者工具.md) | [撤销终端窗格拆分](features/撤销终端窗格拆分.md)、[终端链接打开](features/终端链接打开.md)、[终端命令与结果块](features/终端命令与结果块.md)、[标签内搜索](features/标签内搜索.md)、[关闭窗口与系统托盘](features/关闭窗口与系统托盘.md)、[无边框窗口与边框交互](features/无边框窗口与边框交互.md)、[AI面板](features/AI面板.md)、[终端光标与焦点](features/终端光标与焦点.md)、[应用更新](features/应用更新.md)、[标签页管理](features/标签页管理.md) | 注册 DevTools 与关闭守卫接线，协调标签页、预览、搜索目标与左右对称布局；组合 AI/终端文件投放目标并触发启动更新检查；提供左右边框拖拽阀控制器；AI 关闭后恢复当前终端焦点；`handleRefreshTab` 重启标签内全部窗格 |
 | `src/components/ai-elements/chat-code.tsx` | [AI命令运行到终端](features/AI命令运行到终端.md) | AI 对话 | AI 回答中的命令代码块卡片与「运行」按钮（RunInTerminalButton）；代码高亮与复制 |
 | `src/components/ai-elements/tool.tsx` | [AI命令运行到终端](features/AI命令运行到终端.md) | AI 对话与工具审批 | 仅 `SuggestCommandCard`（suggest_command 结果的插入按钮）；其余工具渲染属 AI 对话与工具审批（未覆盖） |
 | `src/components/ui/resizable.tsx` | [AI面板](features/AI面板.md) | 可调整布局 | 分隔线、拖拽热区与常驻六点握把；握把静止/悬停/拖拽三级对比色 |
@@ -304,13 +306,15 @@ src/
 | `src/modules/explorer/ExplorerSearch.tsx` | [文件资源管理器](features/文件资源管理器.md) | 无 | 模糊查询、搜索树渲染、键盘导航与目录折叠 |
 | `src/modules/explorer/lib/searchTree.ts` | [文件资源管理器](features/文件资源管理器.md) | 无 | 命中到裁剪目录树的纯转换、祖先去重与可见行计算 |
 | `src/modules/tabs/lib/useTabs.ts` | [撤销终端窗格拆分](features/撤销终端窗格拆分.md) | [终端命令与结果块](features/终端命令与结果块.md)、标签与分屏状态、[AI面板](features/AI面板.md) | 记录拆分历史、恢复焦点、维护终端标签与 settings tab 单例 |
+| `src/modules/tabs/lib/useWorkspaceCwd.ts` | [标签页管理](features/标签页管理.md) | 无 | 新建终端标签的 cwd 继承：活动终端 cwd → 最近终端 cwd → home；同时产出资源管理器根 |
 | `src/modules/terminal/lib/panes.ts` | [撤销终端窗格拆分](features/撤销终端窗格拆分.md) | [终端链接打开](features/终端链接打开.md) | 叶节点查询、拆分与移除 |
-| `src/modules/terminal/lib/terminalSessionApi.ts` | [撤销终端窗格拆分](features/撤销终端窗格拆分.md) | 终端会话生命周期、[代理](features/代理.md) | 释放被撤销窗格资源；`restartSession`/`restartAllSessions` 刷新终端让新设置生效 |
+| `src/modules/terminal/lib/terminalSessionApi.ts` | [撤销终端窗格拆分](features/撤销终端窗格拆分.md) | 终端会话生命周期、[代理](features/代理.md)、[标签页管理](features/标签页管理.md) | 释放被撤销窗格资源；`restartSession`/`restartAllSessions` 刷新终端让新设置生效，重启前保留最新 cwd |
+| `src/modules/terminal/lib/restartCwd.ts` | [标签页管理](features/标签页管理.md) | 终端会话生命周期 | 重启 shell 的目录选择：显式路径 > 最新上报 cwd > 首次启动目录 |
 | `src/modules/terminal/lib/cursorBlink.ts` | [终端光标与焦点](features/终端光标与焦点.md) | 无 | 统一用户闪烁开关、原生窗口、活动窗格和真实输入焦点条件 |
 | `src/modules/terminal/lib/terminalLinks.ts` | [终端链接打开](features/终端链接打开.md) | 终端输入 | 定义链接修饰键与打开契约 |
 | `src/modules/terminal/lib/pastePathMount.ts` | [终端粘贴与WSL路径转换](features/终端粘贴与WSL路径转换.md) | [终端路径历史](features/终端路径历史.md)、[终端光标与焦点](features/终端光标与焦点.md) | 粘贴时把 Windows 绝对路径改写为 WSL 挂载路径（纯函数 + 工作区环境包装） |
 | `src/modules/terminal/ghostty/input/GhosttyInputController.ts` | [终端光标与焦点](features/终端光标与焦点.md) | 终端输入、[终端粘贴与WSL路径转换](features/终端粘贴与WSL路径转换.md) | 上报终端 textarea 真实 focus/blur，保留 focus reporting、IME 与按键状态处理；粘贴漏斗接入 WSL 路径转换 |
-| `src/modules/terminal/ghostty/useGhosttyTerminalSession.ts` | [终端链接打开](features/终端链接打开.md) | [终端命令与结果块](features/终端命令与结果块.md)、[终端光标与焦点](features/终端光标与焦点.md)、终端会话与渲染 | 分流链接并初始化块会话；同步逻辑窗格焦点，把终端输入 focus/blur 接到 surface |
+| `src/modules/terminal/ghostty/useGhosttyTerminalSession.ts` | [终端链接打开](features/终端链接打开.md) | [终端命令与结果块](features/终端命令与结果块.md)、[终端光标与焦点](features/终端光标与焦点.md)、[标签页管理](features/标签页管理.md)、终端会话与渲染 | 分流链接并初始化块会话；同步逻辑窗格焦点，把终端输入 focus/blur 接到 surface；重启时按最新 cwd 重建 shell |
 | `src/modules/terminal/lib/blockAnchorProbe.ts` | [终端命令与结果块](features/终端命令与结果块.md) | 终端会话与渲染 | 检测会话缺失 OSC 133;C 命令锚点（PS 5.1 无 PSReadLine 时提示安装） |
 | `src/modules/terminal/ghostty/gpu/WebGpuTerminalSurface.ts` | [终端链接打开](features/终端链接打开.md) | [终端输入法候选框定位](features/终端输入法候选框定位.md)、[终端光标与焦点](features/终端光标与焦点.md)、终端渲染 | WebGPU 链接点击、修饰键透传与输入法锚点同步；按三层焦点绘制光标并控制闪烁和重绘 |
 | `src/modules/terminal/ghostty/webgl/WebGlTerminalSurface.ts` | [终端链接打开](features/终端链接打开.md) | [终端输入法候选框定位](features/终端输入法候选框定位.md)、[终端光标与焦点](features/终端光标与焦点.md)、终端渲染回退 | WebGL 链接点击、修饰键透传与输入法锚点同步；按三层焦点传递光标可见性并控制闪烁和重绘 |
@@ -388,7 +392,7 @@ src/
 | `src/modules/source-control/statusConsumers.ts` | [源代码管理](features/源代码管理.md) | 无 | live 消费者判定：panel/gitTab/explorer 装饰是否保持新鲜 |
 | `src-tauri/src/modules/git/askpass.rs` | [源代码管理](features/源代码管理.md) | 无 | SSH askpass 临时脚本与密码环境变量注入，guard drop 清理 |
 | `src-tauri/src/modules/git/process.rs` | [源代码管理](features/源代码管理.md) | git 模块共用 | git 进程封装：禁交互环境基线、`run_git_with_env` 叠加 askpass 环境 |
-| `src-tauri/src/modules/git/operations.rs` | [源代码管理](features/源代码管理.md) | Git 历史与提交差异等 | `push` 支持可选 passphrase；status/diff/log/discard 等 git 操作 |
+| `src-tauri/src/modules/git/operations.rs` | [源代码管理](features/源代码管理.md) | Git 历史与提交差异等 | `push` 支持可选 passphrase；跟踪配置缺失时按同名远程分支推断上游并显式推送/拉取；status/diff/log/discard 等 git 操作 |
 | `src-tauri/src/modules/git/commands.rs` | [源代码管理](features/源代码管理.md) | Git 历史与提交差异等 | git Tauri 命令注册；`git_push` 接受可选 passphrase |
 | `src/modules/ai/config/prompts.ts` | [AI提交信息生成](features/AI提交信息生成.md) | [AI模型配置](features/AI模型配置.md) | 内置提示词全文与取值（会话 full/lite + 提交信息） |
 | `src/settings/sections/AgentsSection.tsx` | [AI提交信息生成](features/AI提交信息生成.md) | [设置页](features/设置页.md) | AI 行为设置、提示词模块与各区域搜索锚点 |

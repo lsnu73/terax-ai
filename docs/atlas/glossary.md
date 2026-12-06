@@ -1,6 +1,6 @@
 # 术语表
 
-> 最后校验：2026-11-25
+> 最后校验：2026-12-06
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
@@ -16,3 +16,5 @@
 | 系统托盘 | 「托盘」「托盘图标」 | `src/app/lib/appTray.ts:5` 的 `ensureTray` | Windows/macOS 通知区域中启动即创建、可恢复窗口或退出程序的常驻图标 | 任务栏上的应用窗口按钮 |
 | 路径压缩 | 「隐藏部分路径」「路径省略」「长路径缩短」 | `src/lib/pathDisplay.ts:48` 的 `compactPath` | 按调用方提供的视觉宽度测量省略中间目录或截断末级，同时保留路径前缀与末级开头 | CSS `text-overflow: ellipsis`；终端命令提示符路径压缩（未实现） |
 | 粘贴漏斗 | 「粘贴的命令」「粘贴进去的东西」「粘贴后多出空命令」 | `src/modules/terminal/ghostty/input/GhosttyInputController.ts:208` 的 `paste` | 剪贴板、原生粘贴、文件拖放、AI 注入的统一粘贴入口：先 trim 首尾空白，再经 WSL 路径转换与粘贴编码写入会话 | AI 命令执行（不经终端提示符）；`encodeTerminalSubmission`（提交编码，自带结尾回车） |
+| 上游分支（upstream） | 「上游分支」「跟踪分支」「远程跟踪分支」 | `src-tauri/src/modules/git/types.rs:37` 的 `GitStatusSnapshot.upstream` | 当前分支对应的远程分支，来自 `branch.<名称>.remote/merge` 配置，或按同名远程跟踪分支推断 | 远程仓库（`remote.origin.url`） |
+| 终端标签刷新 | 「刷新标签页」「刷新终端」 | `src/modules/terminal/lib/terminalSessionApi.ts:78` 的 `restartSession` | 关闭并重建该窗格的 shell，保留窗格布局，按最新上报的 cwd 重建 | 重新加载应用窗口、整页刷新 |

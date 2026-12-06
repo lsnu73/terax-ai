@@ -67,6 +67,13 @@
 - 易错点：原生窗口聚焦、逻辑活动窗格和真实 DOM 焦点不得互相替代（INV-022）；两种渲染器必须同步修改，blur 还必须触发非闪烁光标重绘。
 - 决策依据：见 decisions/2026-11-12-终端光标使用三层焦点.md
 
+### 终端标签刷新与会话重启  `src/modules/terminal/lib/terminalSessionApi.ts`、`src/modules/terminal/ghostty/useGhosttyTerminalSession.ts`、`src/modules/terminal/lib/restartCwd.ts`
+- 职责：刷新标签或应用新设置时关闭并重建 PTY，保留窗格布局与最新工作目录。
+- 对外暴露：`restartSession(leafId)`、`restartAllSessions()`。
+- 关键依赖：[Shell 集成上报 cwd] → [session.lastCwd] → [respawnGhosttySession 的 resolveRespawnCwd] → [新 PTY 启动目录]；[标签右键刷新] → [App.handleRefreshTab] → [restartSession]；[设置变更] → [restartAllSessions]。
+- 代码索引：见 [atlas/features/标签页管理.md](../atlas/features/标签页管理.md)
+- 易错点：重启目录必须在清空 `lastCwd` 之前取值；直接读取 `initialCwd` 会回到首次启动目录，见 [pitfalls/2026-12-06-刷新标签回退到首次启动目录.md](pitfalls/2026-12-06-刷新标签回退到首次启动目录.md)。
+
 ### 终端链接打开  `src/modules/terminal/lib/terminalLinks.ts`、`src/modules/terminal/ghostty/`
 - 职责：把终端中的 URL 分到系统浏览器或 Terax 内置预览。
 - 对外暴露：surface 的 `onOpenLink(uri, modifiers)`；应用侧的 `openPreviewTab(url)`。
@@ -166,8 +173,8 @@
   1. `process.rs` 的 `run_git_uncached` 基线清空 `SSH_ASKPASS`/`SSH_ASKPASS_REQUIRE`/`DISPLAY` 并置 `GIT_TERMINAL_PROMPT=0`；askpass 解锁环境必须在基线**之后**经 `run_git_with_env` 的 `extra_env` 叠加——改基线或调换顺序会把加密 SSH key 的解锁链路一并禁掉。
   2. WSL 场景 `wsl.exe` 不转发进程环境，askpass 的脚本路径与密码依赖 `WSLENV` token（`SSH_ASKPASS/up` 等）；新增 askpass 相关变量必须同步加 token，同 pitfalls/2026-11-11-WSL丢失块模式环境变量.md 的教训。
 - 代码索引：见 [atlas/features/源代码管理.md](../atlas/features/源代码管理.md)
-- 易错点：见 pitfalls/2026-11-15-无TTY下加密SSH key被静默跳过.md
-- 决策依据：见 decisions/2026-11-15-加密SSH key推送用askpass脚本解锁.md、decisions/2026-11-15-远程操作失败改为通知展示.md
+- 决策依据：见 decisions/2026-11-15-加密SSH key推送用askpass脚本解锁.md、decisions/2026-11-15-远程操作失败改为通知展示.md、decisions/2026-12-06-上游分支缺失时按同名远程分支推断.md
+- 易错点：见 pitfalls/2026-11-15-无TTY下加密SSH key被静默跳过.md；上游推断只在同名远程跟踪分支已存在时生效，且不写入 `branch.<名称>.remote/merge`，不要把推断结果当作已配置的上游回写仓库。
 
 ## 构建与打包
 

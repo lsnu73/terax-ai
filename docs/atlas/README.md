@@ -1,7 +1,7 @@
 # Terax 项目地图
 
 > 本目录回答「代码做了什么、在哪里」。设计理由、硬约束与历史坑点见 [../lore/](../lore/)。
-> 最后校验：2026-11-25
+> 最后校验：2026-12-06
 
 ## 一句话
 
@@ -32,7 +32,7 @@ Terax 是面向开发者的开源桌面开发工作区，以终端为中心，�
 | 改输入法候选窗跟随终端光标的行为 | [features/终端输入法候选框定位.md](features/终端输入法候选框定位.md) | `src/modules/terminal/ghostty/gpu/WebGpuTerminalSurface.ts`, `src/modules/terminal/ghostty/webgl/WebGlTerminalSurface.ts` |
 | 改终端光标焦点、闪烁或 AI 开关后的焦点交接 | [features/终端光标与焦点.md](features/终端光标与焦点.md) | `src/modules/terminal/ghostty/input/GhosttyInputController.ts`, `src/modules/terminal/ghostty/gpu/WebGpuTerminalSurface.ts`, `src/modules/ai/lib/composer.tsx`, `src/app/App.tsx` |
 | 改终端命令块、命令时间线、块右键菜单、块内查找或历史搜索 | [features/终端命令与结果块.md](features/终端命令与结果块.md) | `src/modules/terminal/block/CommandTimeline.tsx`, `src/modules/terminal/TerminalPane.tsx`, `src/modules/terminal/ghostty/GhosttyBlocks.ts` |
-| 改标签栏、标签右键菜单或新建标签入口 | [features/标签页管理.md](features/标签页管理.md) | `src/modules/tabs/TabBar.tsx`, `src/modules/tabs/NewTabMenu.tsx`, `src/modules/tabs/lib/useTabs.ts` |
+| 改标签栏、标签右键菜单、新建标签入口或刷新/新建标签的默认目录 | [features/标签页管理.md](features/标签页管理.md) | `src/modules/tabs/TabBar.tsx`, `src/modules/tabs/NewTabMenu.tsx`, `src/modules/tabs/lib/useTabs.ts`, `src/modules/tabs/lib/useWorkspaceCwd.ts`, `src/modules/terminal/lib/restartCwd.ts` |
 | 改状态栏工作区环境、路径面包屑或其弹出菜单 | [features/状态栏工作区与路径.md](features/状态栏工作区与路径.md) | `src/modules/statusbar/WorkspaceEnvSelector.tsx`, `src/modules/statusbar/CwdBreadcrumb.tsx`, `src/lib/useCaptureOutsideDismiss.ts` |
 | 改预览端口菜单或预设 | [features/预览端口管理.md](features/预览端口管理.md) | `src/modules/preview/PreviewAddressBar.tsx`, `src/modules/preview/lib/portPresets.ts` |
 | 改命令面板命令或搜索模式 | [features/命令面板.md](features/命令面板.md) | `src/modules/command-palette/CommandPalette.tsx`, `src/modules/command-palette/commands.ts` |
@@ -43,7 +43,7 @@ Terax 是面向开发者的开源桌面开发工作区，以终端为中心，�
 | 改 AI 命令执行的 Shell 选择、方言提示或前后台工具 | [features/AI命令执行.md](features/AI命令执行.md) | `src/modules/ai/tools/shell.ts`, `src/modules/ai/lib/transport.ts`, `src-tauri/src/modules/shell/mod.rs` |
 | 改 AI 命令「运行/插入」按钮、建议卡片展开方式或命令注入终端的编码方式 | [features/AI命令运行到终端.md](features/AI命令运行到终端.md) | `src/components/ai-elements/chat-code.tsx`, `src/components/ai-elements/tool.tsx`, `src/modules/ai/lib/useAiLiveBridge.ts`, `src/modules/terminal/lib/terminalSessionApi.ts` |
 | 改 AI 生成提交信息或其提示词 | [features/AI提交信息生成.md](features/AI提交信息生成.md) | `src/modules/source-control/useSourceControlPanel.ts`, `src/modules/ai/config/prompts.ts` |
-| 改源代码管理面板、远程获取/拉取/推送或 SSH key 密码解锁 | [features/源代码管理.md](features/源代码管理.md) | `src/modules/source-control/SourceControlPanel.tsx`, `src/modules/source-control/useSourceControl.ts`, `src-tauri/src/modules/git/operations.rs` |
+| 改源代码管理面板、上游分支识别、远程获取/拉取/推送或 SSH key 密码解锁 | [features/源代码管理.md](features/源代码管理.md) | `src/modules/source-control/SourceControlPanel.tsx`, `src/modules/source-control/useSourceControl.ts`, `src-tauri/src/modules/git/operations.rs` |
 | 改模型请求参数或思考强度档位 | [features/AI模型配置.md](features/AI模型配置.md) | `src/modules/ai/config/params.ts`, `src/settings/sections/models/StructuredFields.tsx` |
 | 查 AI 厂商端点、密钥控制台或模型列表能力 | [interfaces.md](interfaces.md) | `src/modules/ai/config/defaults.ts` |
 | 改通知铃铛、软件运行消息或通知显示方式 | [features/通知中心.md](features/通知中心.md) | `src/modules/agents/components/NotificationBell.tsx`, `src/modules/agents/lib/runtimeNotifications.ts`, `src/modules/agents/store/agentStore.ts` |
