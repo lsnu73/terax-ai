@@ -6,6 +6,7 @@ import {
   type GitStatusSnapshot,
 } from "@/modules/ai/lib/native";
 import { useChatStore } from "@/modules/ai/store/chatStore";
+import { runtimeToast } from "@/modules/agents/lib/runtimeNotifications";
 import {
   modelSupportsTemperature,
   providerNeedsKey,
@@ -80,9 +81,7 @@ type SourceControlPanelState = {
   commitMessage: string;
   actionBusy: string | null;
   statusError: string | null;
-  actionError: string | null;
   remoteError: string | null;
-  actionMessage: string | null;
   stagedEntries: SourceControlEntry[];
   unstagedEntries: SourceControlEntry[];
   fileEntries: SourceControlFileEntry[];
@@ -126,6 +125,20 @@ function normalizeError(error: unknown): string {
     if (typeof message === "string") return message;
   }
   return t("sourceControl.unknownError");
+}
+
+/** 工作区变更操作失败通知的标题键；`busyKey` 形如 `stage:<path>`、`discard:all`。 */
+export function mutationFailureTitleKey(busyKey: string): string {
+  if (busyKey.startsWith("unstage:")) {
+    return "sourceControl.actions.unstageFailed";
+  }
+  if (busyKey.startsWith("stage:")) {
+    return "sourceControl.actions.stageFailed";
+  }
+  if (busyKey.startsWith("discard:")) {
+    return "sourceControl.actions.discardFailed";
+  }
+  return "sourceControl.actions.actionFailed";
 }
 
 function normalizeStatusCode(status: string): string {
@@ -392,8 +405,6 @@ export function useSourceControlPanel(
   const [selected, setSelected] = useState<DiffSelection | null>(null);
   const [commitMessage, setCommitMessage] = useState("");
   const [localActionBusy, setLocalActionBusy] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [sshPassphrasePrompt, setSshPassphrasePrompt] = useState<{
     repoRoot: string;
   } | null>(null);
@@ -632,14 +643,10 @@ export function useSourceControlPanel(
         mode: entry.mode,
       };
       if (sameSelection(selected, nextSelection)) {
-        setActionError(null);
-        setActionMessage(null);
         setSelectionTransition("none");
         return;
       }
       setSelected(nextSelection);
-      setActionError(null);
-      setActionMessage(null);
       setSelectionTransition("none");
       const file = status?.changedFiles.find((c) => c.path === entry.path);
       openSelection(nextSelection, repo.repoRoot, file);
@@ -656,8 +663,6 @@ export function useSourceControlPanel(
     ) => {
       if (!repo || summary.busyAction) return;
       setLocalActionBusy(busyKey);
-      setActionMessage(null);
-      setActionError(null);
       if (optimistic) summary.applyStatus(optimistic);
       for (const path of affected) {
         invalidateDiff(workingDiffKey(repo.repoRoot, path, "+"));
@@ -667,7 +672,9 @@ export function useSourceControlPanel(
         await ipc();
         scheduleReconcile();
       } catch (error) {
-        setActionError(normalizeError(error));
+        runtimeToast.error(t(mutationFailureTitleKey(busyKey)), {
+          description: normalizeError(error),
+        });
         cancelReconcile();
         await summary.refresh({ remote: "never" }).catch(() => {});
       } finally {
@@ -772,14 +779,10 @@ export function useSourceControlPanel(
       const mode: DiffMode = entry.unstaged ? "-" : "+";
       const nextSelection: DiffSelection = { path: entry.path, mode };
       if (sameSelection(selected, nextSelection)) {
-        setActionError(null);
-        setActionMessage(null);
         setSelectionTransition("none");
         return;
       }
       setSelected(nextSelection);
-      setActionError(null);
-      setActionMessage(null);
       setSelectionTransition("none");
       const file = status?.changedFiles.find((c) => c.path === entry.path);
       openSelection(nextSelection, repo.repoRoot, file);
@@ -839,17 +842,15 @@ export function useSourceControlPanel(
   const generateCommitMessage = useCallback(async () => {
     if (!repo || stagedEntries.length === 0) return;
     if (aiBusy) {
-      setActionError(t("sourceControl.actions.aiWaitFinish"));
+      runtimeToast.error(t("sourceControl.actions.aiWaitFinish"));
       return;
     }
     if (aiUnavailableReason) {
       if (!selectedModel) openSettings("models");
-      setActionError(aiUnavailableReason);
+      runtimeToast.error(aiUnavailableReason);
       return;
     }
     setLocalActionBusy("generate-message");
-    setActionMessage(null);
-    setActionError(null);
     try {
       const [{ buildConfiguredLanguageModel }, { generateText }, diff] =
         await Promise.all([
@@ -894,9 +895,10 @@ export function useSourceControlPanel(
         throw new Error(t("sourceControl.actions.generateInvalid"));
       }
       setCommitMessage(message);
-      setActionMessage(null);
     } catch (error) {
-      setActionError(normalizeError(error));
+      runtimeToast.error(t("sourceControl.actions.generateMessageFailed"), {
+        description: normalizeError(error),
+      });
     } finally {
       setLocalActionBusy(null);
     }
@@ -913,12 +915,10 @@ export function useSourceControlPanel(
   const commit = useCallback(async () => {
     if (!repo || summary.busyAction) return;
     setLocalActionBusy("commit");
-    setActionMessage(null);
-    setActionError(null);
     try {
       const result = await native.gitCommit(repo.repoRoot, commitMessage);
       setCommitMessage("");
-      setActionMessage(
+      runtimeToast.success(
         t("sourceControl.actions.committed", {
           sha: result.commitSha.slice(0, 7),
           summary: result.summary,
@@ -927,7 +927,9 @@ export function useSourceControlPanel(
       invalidateRepoDiffs(repo.repoRoot);
       await summary.refresh({ remote: "never" });
     } catch (error) {
-      setActionError(normalizeError(error));
+      runtimeToast.error(t("sourceControl.actions.commitFailed"), {
+        description: normalizeError(error),
+      });
     } finally {
       setLocalActionBusy(null);
     }
@@ -935,11 +937,9 @@ export function useSourceControlPanel(
 
   const push = useCallback(async () => {
     if (!repo) return;
-    setActionMessage(null);
-    setActionError(null);
     const result = await summary.runRemoteAction("push");
     if (result.ok) {
-      setActionMessage(
+      runtimeToast.success(
         status?.upstream
           ? t("sourceControl.actions.pushedTo", {
               upstream: status.upstream,
@@ -959,12 +959,10 @@ export function useSourceControlPanel(
     async (passphrase: string) => {
       const prompt = sshPassphrasePrompt;
       if (!prompt) return;
-      setActionMessage(null);
-      setActionError(null);
       const result = await summary.runRemoteAction("push", { passphrase });
       if (result.ok) {
         setSshPassphrasePrompt(null);
-        setActionMessage(
+        runtimeToast.success(
           status?.upstream
             ? t("sourceControl.actions.pushedTo", {
                 upstream: status.upstream,
@@ -1008,9 +1006,7 @@ export function useSourceControlPanel(
     commitMessage,
     actionBusy: localActionBusy ?? summary.busyAction,
     statusError: summary.localError,
-    actionError,
     remoteError: summary.lastRemoteError,
-    actionMessage,
     stagedEntries,
     unstagedEntries,
     fileEntries,
