@@ -22,6 +22,7 @@ import { LatestClipboardWrite } from "@/modules/terminal/lib/LatestClipboardWrit
 import { convertPastedTextForWorkspace } from "@/modules/terminal/lib/pastePathMount";
 import { setLeafPresentation } from "@/modules/terminal/lib/ptyPresentation";
 import { PtyResizeDelivery } from "@/modules/terminal/lib/ptyResizeDelivery";
+import { resolveRespawnCwd } from "@/modules/terminal/lib/restartCwd";
 import { cdTerminalLeafTo } from "@/modules/terminal/lib/terminalCd";
 import { useTerminalFont } from "@/modules/terminal/lib/useTerminalFont";
 import type { TerminalSearchController } from "@/modules/terminal/search/TerminalSearchController";
@@ -464,8 +465,12 @@ export async function respawnGhosttySession(
   await session.pty?.close();
   session.pty = null;
   session.shellExited = false;
+  session.initialCwd = resolveRespawnCwd(
+    cwd,
+    session.lastCwd,
+    session.initialCwd,
+  );
   session.lastCwd = null;
-  session.initialCwd = cwd ?? session.initialCwd;
   session.startupError = null;
   session.rendererError = null;
   session.callbacks.onError?.(null);
