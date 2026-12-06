@@ -18,6 +18,34 @@ pub fn split_upstream(upstream: &str) -> (Option<String>, Option<String>) {
     }
 }
 
+/// Stand-in upstream for a branch whose tracking config is missing.
+///
+/// A remote-tracking ref (`origin/main`) can exist without
+/// `branch.<name>.remote` / `branch.<name>.merge`; git then reports no upstream
+/// even though the branch was pushed. Matching the current branch against the
+/// existing remote-tracking refs restores ahead/behind and push/pull without
+/// rewriting the repository config. Several remotes matching without `origin`
+/// is ambiguous, so it yields `None` instead of guessing.
+pub fn infer_upstream(current_branch: &str, remote_refs: &[String]) -> Option<String> {
+    if current_branch.is_empty() || current_branch == "HEAD" || current_branch == "(detached)" {
+        return None;
+    }
+    let mut candidates: Vec<&str> = remote_refs
+        .iter()
+        .map(String::as_str)
+        .filter(|name| !name.ends_with("/HEAD"))
+        .filter(|name| split_upstream(name).1.as_deref() == Some(current_branch))
+        .collect();
+    let preferred = format!("origin/{current_branch}");
+    if candidates.iter().any(|name| *name == preferred) {
+        return Some(preferred);
+    }
+    if candidates.len() == 1 {
+        return Some(candidates.remove(0).to_string());
+    }
+    None
+}
+
 pub fn display_path(path: &Path) -> String {
     crate::modules::fs::to_canon(path)
 }
@@ -146,6 +174,66 @@ mod tests {
     #[test]
     fn split_upstream_without_slash_yields_branch_only() {
         assert_eq!(split_upstream("main"), (None, Some("main".to_string())));
+    }
+
+    fn refs(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn infer_upstream_matches_same_name_remote_branch() {
+        let remote_refs = refs(&["origin/main", "origin/dev"]);
+        assert_eq!(
+            infer_upstream("main", &remote_refs).as_deref(),
+            Some("origin/main")
+        );
+    }
+
+    #[test]
+    fn infer_upstream_prefers_origin_among_remotes() {
+        let remote_refs = refs(&["upstream/main", "origin/main"]);
+        assert_eq!(
+            infer_upstream("main", &remote_refs).as_deref(),
+            Some("origin/main")
+        );
+    }
+
+    #[test]
+    fn infer_upstream_accepts_single_non_origin_remote() {
+        let remote_refs = refs(&["fork/main"]);
+        assert_eq!(
+            infer_upstream("main", &remote_refs).as_deref(),
+            Some("fork/main")
+        );
+    }
+
+    #[test]
+    fn infer_upstream_rejects_ambiguous_remotes_without_origin() {
+        let remote_refs = refs(&["fork/main", "upstream/main"]);
+        assert_eq!(infer_upstream("main", &remote_refs), None);
+    }
+
+    #[test]
+    fn infer_upstream_requires_exact_branch_name() {
+        let remote_refs = refs(&["origin/mainline", "origin/main-dev"]);
+        assert_eq!(infer_upstream("main", &remote_refs), None);
+    }
+
+    #[test]
+    fn infer_upstream_handles_branch_names_with_slashes() {
+        let remote_refs = refs(&["origin/feature", "origin/feature/login"]);
+        assert_eq!(
+            infer_upstream("feature/login", &remote_refs).as_deref(),
+            Some("origin/feature/login")
+        );
+    }
+
+    #[test]
+    fn infer_upstream_skips_detached_and_symbolic_head() {
+        let remote_refs = refs(&["origin/HEAD", "origin/main"]);
+        assert_eq!(infer_upstream("HEAD", &remote_refs), None);
+        assert_eq!(infer_upstream("(detached)", &remote_refs), None);
+        assert_eq!(infer_upstream("", &remote_refs), None);
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::path::Path;
 
 use crate::modules::git::askpass::SshAskpass;
 use crate::modules::git::errors::{GitError, Result};
-use crate::modules::git::parser::parse_porcelain_v2;
+use crate::modules::git::parser::{parse_ahead_behind, parse_porcelain_v2};
 use crate::modules::git::process::{
     ensure_git_available, ensure_success, git_show_text, git_stdout_line_opt, git_stdout_lines,
     read_text_file, run_git, run_git_capped, run_git_with_env,
@@ -15,7 +15,8 @@ use crate::modules::git::types::{
 };
 use crate::modules::git::untracked;
 use crate::modules::git::utils::{
-    authorized_repo_root, canonical_dir, resolve_within_repo, split_upstream, ResolvedGitDirectory,
+    authorized_repo_root, canonical_dir, infer_upstream, resolve_within_repo, split_upstream,
+    ResolvedGitDirectory,
 };
 use crate::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
 
@@ -67,11 +68,14 @@ fn resolve_repo_in_authorized(
         })?,
     };
 
-    let upstream = git_stdout_line_opt(
+    let mut upstream = git_stdout_line_opt(
         &canonical_root.workspace,
         &canonical_root.git_path,
         ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
     )?;
+    if upstream.is_none() && head != "HEAD" {
+        upstream = infer_branch_upstream(&canonical_root, &head)?;
+    }
 
     Ok(Some(GitRepoInfo {
         repo_root: canonical_root.git_path,
@@ -145,6 +149,17 @@ fn status_inner(repo_root: &ResolvedGitDirectory) -> Result<GitStatusSnapshot> {
 
     let stdout = std::str::from_utf8(&output.stdout).unwrap_or("");
     let parsed = parse_porcelain_v2(stdout);
+    let mut upstream = parsed.upstream;
+    let mut ahead = parsed.ahead;
+    let mut behind = parsed.behind;
+    if upstream.is_none() && !parsed.is_detached {
+        if let Some(inferred) = infer_branch_upstream(repo_root, &parsed.branch)? {
+            let (inferred_ahead, inferred_behind) = ahead_behind_vs(repo_root, &inferred)?;
+            upstream = Some(inferred);
+            ahead = inferred_ahead;
+            behind = inferred_behind;
+        }
+    }
     let files = untracked::expand_untracked_dirs(parsed.files, |dir, budget| {
         list_untracked_in(repo_root, dir, budget)
     });
@@ -152,13 +167,35 @@ fn status_inner(repo_root: &ResolvedGitDirectory) -> Result<GitStatusSnapshot> {
     Ok(GitStatusSnapshot {
         repo_root: repo_root.git_path.clone(),
         branch: parsed.branch,
-        upstream: parsed.upstream,
-        ahead: parsed.ahead,
-        behind: parsed.behind,
+        upstream,
+        ahead,
+        behind,
         is_detached: parsed.is_detached,
         truncated: output.truncated,
         changed_files: files,
     })
+}
+
+/// A local branch can have a fetched remote-tracking ref without an upstream
+/// configured (e.g. cloned remote, then `git remote add` + fetch). Git reports
+/// no upstream in that case, so fall back to the same-name remote-tracking ref.
+fn infer_branch_upstream(repo_root: &ResolvedGitDirectory, branch: &str) -> Result<Option<String>> {
+    let refs = git_stdout_lines(
+        &repo_root.workspace,
+        &repo_root.git_path,
+        ["for-each-ref", "--format=%(refname:short)", "refs/remotes"],
+    )?;
+    Ok(infer_upstream(branch, &refs))
+}
+
+fn ahead_behind_vs(repo_root: &ResolvedGitDirectory, upstream: &str) -> Result<(u32, u32)> {
+    let range = format!("{upstream}...HEAD");
+    let counts = git_stdout_line_opt(
+        &repo_root.workspace,
+        &repo_root.git_path,
+        ["rev-list", "--left-right", "--count", &range],
+    )?;
+    Ok(counts.as_deref().map(parse_ahead_behind).unwrap_or((0, 0)))
 }
 
 /// Files git reports as untracked (and not ignored) under `dir`, or `None` when
@@ -477,13 +514,36 @@ pub fn push(
     let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
     ensure_git_available(&repo_root.workspace)?;
 
-    let upstream = git_stdout_line_opt(
+    let configured = git_stdout_line_opt(
         &repo_root.workspace,
         &repo_root.git_path,
         ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
     )?;
-    if upstream.is_none() {
-        return Err(GitError::NoUpstream);
+    // Without tracking config `git push` refuses; push the inferred same-name
+    // remote branch explicitly instead of mutating the user's config.
+    let (upstream, explicit_refspec) = match configured {
+        Some(upstream) => (upstream, None),
+        None => {
+            let branch = git_stdout_line_opt(
+                &repo_root.workspace,
+                &repo_root.git_path,
+                ["rev-parse", "--abbrev-ref", "HEAD"],
+            )?
+            .unwrap_or_default();
+            let Some(inferred) = infer_branch_upstream(&repo_root, &branch)? else {
+                return Err(GitError::NoUpstream);
+            };
+            match split_upstream(&inferred) {
+                (Some(remote), Some(branch)) => (inferred, Some((remote, branch))),
+                _ => return Err(GitError::NoUpstream),
+            }
+        }
+    };
+
+    let mut push_args: Vec<OsString> = vec!["push".into()];
+    if let Some((remote, branch)) = &explicit_refspec {
+        push_args.push(OsString::from(remote.as_str()));
+        push_args.push(OsString::from(branch.as_str()));
     }
 
     // A passphrase turns the retry into an askpass-backed push: without it ssh
@@ -497,20 +557,19 @@ pub fn push(
         Some(askpass) => run_git_with_env(
             &repo_root.workspace,
             Some(&repo_root.git_path),
-            ["push"],
+            &push_args,
             NETWORK_TIMEOUT_SECS,
             askpass.envs(),
         )?,
         None => run_git(
             &repo_root.workspace,
             Some(&repo_root.git_path),
-            ["push"],
+            &push_args,
             NETWORK_TIMEOUT_SECS,
         )?,
     };
     ensure_success(&output, "git push failed")?;
 
-    let upstream = upstream.unwrap();
     let (remote, branch) = split_upstream(&upstream);
     Ok(GitPushResult {
         remote,
@@ -992,10 +1051,38 @@ pub fn pull_ff_only(
 ) -> Result<()> {
     let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
     ensure_git_available(&repo_root.workspace)?;
+
+    let configured = git_stdout_line_opt(
+        &repo_root.workspace,
+        &repo_root.git_path,
+        ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+    )?;
+    // `git pull` without tracking info has nothing to merge; name the inferred
+    // remote branch explicitly so a fetched remote ref is still usable.
+    let mut args: Vec<OsString> = vec!["pull".into(), "--ff-only".into()];
+    if configured.is_none() {
+        let branch = git_stdout_line_opt(
+            &repo_root.workspace,
+            &repo_root.git_path,
+            ["rev-parse", "--abbrev-ref", "HEAD"],
+        )?
+        .unwrap_or_default();
+        let Some(inferred) = infer_branch_upstream(&repo_root, &branch)? else {
+            return Err(GitError::NoUpstream);
+        };
+        match split_upstream(&inferred) {
+            (Some(remote), Some(branch)) => {
+                args.push(OsString::from(remote));
+                args.push(OsString::from(branch));
+            }
+            _ => return Err(GitError::NoUpstream),
+        }
+    }
+
     let output = run_git(
         &repo_root.workspace,
         Some(&repo_root.git_path),
-        ["pull", "--ff-only"],
+        args,
         NETWORK_TIMEOUT_SECS,
     )?;
     ensure_success(&output, "git pull --ff-only failed")

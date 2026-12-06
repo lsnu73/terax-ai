@@ -66,6 +66,15 @@ pub fn parse_porcelain_v2(stdout: &str) -> PorcelainV2 {
     out
 }
 
+/// Parse `git rev-list --left-right --count <upstream>...HEAD`.
+/// Output is `<behind>\t<ahead>`; malformed input degrades to (0, 0).
+pub fn parse_ahead_behind(stdout: &str) -> (u32, u32) {
+    let mut parts = stdout.split_whitespace();
+    let behind = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+    let ahead = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+    (ahead, behind)
+}
+
 fn skip_fields(s: &str, n: usize) -> Option<&str> {
     let mut rest = s;
     for _ in 0..n {
@@ -288,5 +297,19 @@ mod tests {
         assert_eq!((ok.ahead, ok.behind), (5, 3));
         let garbage = parse_porcelain_v2("# branch.ab +x -y\0");
         assert_eq!((garbage.ahead, garbage.behind), (0, 0));
+    }
+
+    #[test]
+    fn ahead_behind_reads_left_right_counts() {
+        // `rev-list --left-right --count <upstream>...HEAD` prints behind<TAB>ahead.
+        assert_eq!(parse_ahead_behind("2\t3\n"), (3, 2));
+    }
+
+    #[test]
+    fn ahead_behind_tolerates_whitespace_and_garbage() {
+        assert_eq!(parse_ahead_behind("  0\t0  "), (0, 0));
+        assert_eq!(parse_ahead_behind(""), (0, 0));
+        assert_eq!(parse_ahead_behind("x\ty"), (0, 0));
+        assert_eq!(parse_ahead_behind("5"), (0, 5));
     }
 }
