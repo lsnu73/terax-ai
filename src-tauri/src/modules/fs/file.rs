@@ -205,6 +205,33 @@ fn stat_path(path: String, workspace: Option<WorkspaceEnv>) -> Result<FileStat, 
     })
 }
 
+/// Whether the path currently resolves to a directory. Only a definitive
+/// "not found" counts as missing: permission errors and unreachable WSL
+/// shares keep the entry, so a transient failure never prunes history the
+/// user can still reach.
+fn dir_exists(path: &Path) -> bool {
+    match std::fs::metadata(path) {
+        Ok(meta) => meta.is_dir(),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
+/// Batch existence probe for the terminal path-history cleanup.
+#[tauri::command]
+pub async fn fs_paths_exist(
+    paths: Vec<String>,
+    workspace: Option<WorkspaceEnv>,
+) -> Result<Vec<bool>, String> {
+    blocking(move || {
+        let workspace = WorkspaceEnv::from_option(workspace);
+        Ok(paths
+            .iter()
+            .map(|path| dir_exists(&resolve_path(path, &workspace)))
+            .collect())
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,6 +300,17 @@ mod tests {
         std::fs::write(&target, b"old").unwrap();
         write_atomic(&target, b"new").unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"new");
+    }
+
+    #[test]
+    fn dir_exists_accepts_directories_only() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(dir_exists(dir.path()));
+
+        let file = dir.path().join("a.txt");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(!dir_exists(&file), "a file cannot be cd'd into");
+        assert!(!dir_exists(&dir.path().join("missing")));
     }
 
     #[cfg(unix)]
