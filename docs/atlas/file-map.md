@@ -11,9 +11,11 @@
 ```text
 src-tauri/
 └── src/
-    ├── lib.rs — [开发者工具] 提供 `open_devtools` 命令；单实例插件最先注册，二次启动文件参数走 macOS「打开方式」同款链路（次：设置窗口、原生 IPC、关闭窗口与系统托盘）
+    ├── lib.rs — [开发者工具] 提供 `open_devtools` 命令；单实例插件最先注册，二次启动文件参数走 macOS「打开方式」同款链路；注册 `fs_paths_exist` 清理命令（次：设置窗口、原生 IPC、关闭窗口与系统托盘、终端路径历史）
     └── modules/
         ├── file_manager.rs — [终端链接打开] 第三方文件管理器探测与打开命令
+        ├── fs/
+        │   └── file.rs — [终端路径历史] `fs_paths_exist` 批量探测目录是否存在（仅 `NotFound` 视为缺失）；其余为文件读写与 stat（次：通用文件读写）
         ├── git/
         │   ├── askpass.rs — [源代码管理] SSH askpass 临时脚本与密码环境变量注入，guard drop 清理
         │   ├── commands.rs — [源代码管理] git Tauri 命令注册；`git_push` 接受可选 passphrase（次：Git 历史与提交差异等）
@@ -213,14 +215,15 @@ src/
 │   │   │   ├── cursorBlink.ts — [终端光标与焦点] 统一用户闪烁开关、原生窗口、活动窗格和真实输入焦点条件
 │   │   │   ├── panes.ts — [撤销终端窗格拆分] 叶节点查询、拆分与移除（次：终端链接打开）
 │   │   │   ├── pastePathMount.ts — [终端粘贴与WSL路径转换] 粘贴时把 Windows 绝对路径改写为 WSL 挂载路径（纯函数 + 工作区环境包装）（次：终端路径历史、终端光标与焦点）
-│   │   │   ├── pathHistory.ts — [终端路径历史] 目录历史记录/封顶/筛选规则与跨工作区路径归一化
+│   │   │   ├── pathHistory.ts — [终端路径历史] 目录历史记录/封顶/筛选规则、跨工作区路径归一化与 `pruneMissingPathHistory` 缺失清理
+│   │   │   ├── pathHistoryExistence.ts — [终端路径历史] `fs_paths_exist` 的 IPC 封装：把后端确认不存在的目录归入缺失集合
 │   │   │   ├── restartCwd.ts — [标签页管理] 重启 shell 的目录选择：显式路径 > 最新上报 cwd > 首次启动目录（次：终端会话生命周期）
 │   │   │   ├── terminalCd.ts — [终端路径历史] cd 命令构造与提交（次：终端链接打开）
 │   │   │   ├── terminalLinks.ts — [终端链接打开] 定义链接修饰键与打开契约（次：终端输入）
 │   │   │   ├── terminalSessionApi.ts — [撤销终端窗格拆分] 释放被撤销窗格资源；`restartSession`/`restartAllSessions` 刷新终端让新设置生效，重启前保留最新 cwd（次：终端会话生命周期、代理、标签页管理）
-│   │   │   └── useVisiblePathHistory.ts — [终端路径历史] 组合工作区环境与 automount root，产出当前视图可见历史（次：状态栏工作区与路径）
+│   │   │   └── useVisiblePathHistory.ts — [终端路径历史] 组合工作区环境与 automount root，产出当前视图可见历史；`usePathHistoryPicker` 在弹窗打开时扫描一次并写回清理结果（次：状态栏工作区与路径）
 │   │   └── path-history/
-│   │       └── PathHistoryDialog.tsx — [终端路径历史] Ctrl+E 最近路径弹窗；长路径按 Canvas 视觉宽度压缩，原始路径继续用于选择；关闭时阻止 Radix 自动焦点还原（次：终端光标与焦点）
+│   │       └── PathHistoryDialog.tsx — [终端路径历史] Ctrl+E 最近路径弹窗；打开时触发一次存在性扫描；长路径按 Canvas 视觉宽度压缩，原始路径继续用于选择；关闭时阻止 Radix 自动焦点还原（次：终端光标与焦点）
 │   └── updater/
 │       └── useUpdater.ts — [应用更新] 全局更新状态机、启动自动检查、通知消息与下载安装；检查/下载遵循更新场景代理（次：设置-关于、代理）
 └── settings/
@@ -265,7 +268,7 @@ src/
 | `src/main.tsx` | [无边框窗口与边框交互](features/无边框窗口与边框交互.md) | [关闭窗口与系统托盘](features/关闭窗口与系统托盘.md) | 应用引导：`data-chrome="borderless"` 标记、最大化状态镜像、窗口延迟显示；i18n 就绪后创建常驻托盘 |
 | `src-tauri/src/modules/tray.rs` | [关闭窗口与系统托盘](features/关闭窗口与系统托盘.md) | 无 | 启动时创建并保留托盘图标；左键恢复窗口、右键菜单打开/关闭程序；`reveal_main_window` 供托盘、二次启动与 Dock 共用 |
 | `src-tauri/src/modules/single_instance.rs` | [关闭窗口与系统托盘](features/关闭窗口与系统托盘.md) | 无 | 单实例插件封装：二次启动转发 argv、唤回主窗口后新进程退出 |
-| `src-tauri/src/lib.rs` | [开发者工具](features/开发者工具.md) | 设置窗口、原生 IPC、关闭窗口与系统托盘 | 提供 `open_devtools` 命令；单实例插件最先注册，二次启动文件参数走 macOS「打开方式」同款链路 |
+| `src-tauri/src/lib.rs` | [开发者工具](features/开发者工具.md) | 设置窗口、原生 IPC、关闭窗口与系统托盘、[终端路径历史](features/终端路径历史.md) | 提供 `open_devtools` 命令；单实例插件最先注册，二次启动文件参数走 macOS「打开方式」同款链路；注册 `fs_paths_exist` 清理命令 |
 | `src/modules/shortcuts/shortcuts.ts` | [快捷键提示](features/快捷键提示.md) | [撤销终端窗格拆分](features/撤销终端窗格拆分.md)、[开发者工具](features/开发者工具.md)、[终端命令与结果块](features/终端命令与结果块.md)、[设置页](features/设置页.md) | 快捷键 ID、默认绑定、显示令牌、Ctrl+R 保留判定与设置搜索快捷键索引来源 |
 | `src/modules/shortcuts/lib/useGlobalShortcuts.ts` | [快捷键提示](features/快捷键提示.md) | [终端命令与结果块](features/终端命令与结果块.md) | 捕获键盘事件、派发处理器并跳过 Ctrl+R |
 | `src/modules/shortcuts/lib/useShortcutTokens.ts` | [快捷键提示](features/快捷键提示.md) | 全局快捷键分发 | 响应式读取用户覆盖并生成紧凑文本 |
@@ -377,9 +380,11 @@ src/
 | `src/lib/pathDisplay.ts` | [终端路径历史](features/终端路径历史.md) | 通用路径展示 | `compactPath` 按注入的视觉宽度测量压缩路径，保留前缀与末级开头 |
 | `src-tauri/src/modules/file_manager.rs` | [终端链接打开](features/终端链接打开.md) | 无 | 第三方文件管理器探测与打开命令 |
 | `src/modules/terminal/lib/terminalCd.ts` | [终端路径历史](features/终端路径历史.md) | [终端链接打开](features/终端链接打开.md) | cd 命令构造与提交 |
-| `src/modules/terminal/lib/pathHistory.ts` | [终端路径历史](features/终端路径历史.md) | 无 | 目录历史记录/封顶/筛选规则与跨工作区路径归一化 |
-| `src/modules/terminal/lib/useVisiblePathHistory.ts` | [终端路径历史](features/终端路径历史.md) | [状态栏工作区与路径](features/状态栏工作区与路径.md) | 组合工作区环境与 automount root，产出当前视图可见历史 |
-| `src/modules/terminal/path-history/PathHistoryDialog.tsx` | [终端路径历史](features/终端路径历史.md) | [终端光标与焦点](features/终端光标与焦点.md) | Ctrl+E 最近路径弹窗；长路径按 Canvas 视觉宽度压缩，原始路径继续用于选择；关闭时阻止 Radix 自动焦点还原 |
+| `src/modules/terminal/lib/pathHistory.ts` | [终端路径历史](features/终端路径历史.md) | 无 | 目录历史记录/封顶/筛选规则、跨工作区路径归一化与 `pruneMissingPathHistory` 缺失清理 |
+| `src/modules/terminal/lib/useVisiblePathHistory.ts` | [终端路径历史](features/终端路径历史.md) | [状态栏工作区与路径](features/状态栏工作区与路径.md) | 组合工作区环境与 automount root，产出当前视图可见历史；`usePathHistoryPicker` 在弹窗打开时扫描一次并写回清理结果 |
+| `src/modules/terminal/lib/pathHistoryExistence.ts` | [终端路径历史](features/终端路径历史.md) | 无 | `fs_paths_exist` 的 IPC 封装：把后端确认不存在的目录归入缺失集合 |
+| `src-tauri/src/modules/fs/file.rs` | [终端路径历史](features/终端路径历史.md) | 通用文件读写 | `fs_paths_exist` 批量探测目录是否存在（仅 `NotFound` 视为缺失）；其余为文件读写与 stat |
+| `src/modules/terminal/path-history/PathHistoryDialog.tsx` | [终端路径历史](features/终端路径历史.md) | [终端光标与焦点](features/终端光标与焦点.md) | Ctrl+E 最近路径弹窗；打开时触发一次存在性扫描；长路径按 Canvas 视觉宽度压缩，原始路径继续用于选择；关闭时阻止 Radix 自动焦点还原 |
 | `src/modules/command-palette/lib/mode.ts` | [命令面板](features/命令面板.md) | [终端路径历史](features/终端路径历史.md) | `>` 前缀路径模式解析与 `#`/`?` 查询分流 |
 | `src/modules/i18n/locales/zh/settings/models.ts` | [AI模型配置](features/AI模型配置.md) | 中文文案 | 与英文词典同构 |
 | `src/modules/source-control/useSourceControlPanel.ts` | [源代码管理](features/源代码管理.md) | [AI提交信息生成](features/AI提交信息生成.md) | 面板流程编排：暂存/提交/推送、SSH 密码对话框状态；提交信息生成复用 |

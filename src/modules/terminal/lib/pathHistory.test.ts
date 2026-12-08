@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  PATH_HISTORY_LIMIT_MAX,
   filterPathHistory,
   isWindowsDrivePath,
   normalizePathHistoryForEnv,
+  PATH_HISTORY_LIMIT_MAX,
+  pruneMissingPathHistory,
   recordPathHistory,
   windowsPathToWsl,
   wslMountPathToWindows,
@@ -142,6 +143,87 @@ describe("normalizePathHistoryForEnv", () => {
     expect(
       normalizePathHistoryForEnv(["/mnt/c/x"], { kind: "local" }, ""),
     ).toEqual(["C:\\x"]);
+  });
+});
+
+describe("pruneMissingPathHistory", () => {
+  it("returns a copy when nothing is known to be missing", () => {
+    const history = ["C:\\a", "C:\\b"];
+    const pruned = pruneMissingPathHistory(
+      history,
+      { kind: "local" },
+      "/mnt/",
+      new Set(),
+    );
+    expect(pruned).toEqual(history);
+    expect(pruned).not.toBe(history);
+  });
+
+  it("drops missing Windows entries and keeps the rest in order", () => {
+    expect(
+      pruneMissingPathHistory(
+        ["C:\\gone", "C:\\keep", "D:\\gone"],
+        { kind: "local" },
+        "/mnt/",
+        new Set(["C:\\gone", "D:\\gone"]),
+      ),
+    ).toEqual(["C:\\keep"]);
+  });
+
+  it("drops both stored formats of the same missing directory", () => {
+    expect(
+      pruneMissingPathHistory(
+        ["/mnt/c/gone", "C:\\gone", "C:\\keep"],
+        { kind: "local" },
+        "/mnt/",
+        new Set(["C:\\gone"]),
+      ),
+    ).toEqual(["C:\\keep"]);
+  });
+
+  it("keeps entries the current view hides", () => {
+    const history = ["/home/me", "/dev/null", "C:\\keep"];
+    expect(
+      pruneMissingPathHistory(
+        history,
+        { kind: "local" },
+        "/mnt/",
+        new Set(["/home/me", "/dev/null"]),
+      ),
+    ).toEqual(history);
+  });
+
+  it("matches WSL-view entries after prefixing Windows paths", () => {
+    expect(
+      pruneMissingPathHistory(
+        ["C:\\gone", "/home/me", "/w/c/keep"],
+        { kind: "wsl", distro: "Ubuntu" },
+        "/w/",
+        new Set(["/w/c/gone"]),
+      ),
+    ).toEqual(["/home/me", "/w/c/keep"]);
+  });
+
+  it("compares Windows paths case- and separator-insensitively", () => {
+    expect(
+      pruneMissingPathHistory(
+        ["C:/GONE", "C:\\keep"],
+        { kind: "local" },
+        "/mnt/",
+        new Set(["c:\\gone"]),
+      ),
+    ).toEqual(["C:\\keep"]);
+  });
+
+  it("keeps the WSL view case-sensitive for Linux directories", () => {
+    expect(
+      pruneMissingPathHistory(
+        ["/home/Me", "/home/me"],
+        { kind: "wsl", distro: "Ubuntu" },
+        "/mnt/",
+        new Set(["/home/me"]),
+      ),
+    ).toEqual(["/home/Me"]);
   });
 });
 

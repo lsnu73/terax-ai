@@ -38,7 +38,9 @@ export function filterPathHistory(
 /** WSL mounts Windows drives here unless /etc/wsl.conf sets [automount] root. */
 export const WSL_DEFAULT_AUTOMOUNT_ROOT = "/mnt/";
 
-export type PathHistoryEnv = { kind: "local" } | { kind: "wsl"; distro: string };
+export type PathHistoryEnv =
+  | { kind: "local" }
+  | { kind: "wsl"; distro: string };
 
 const WINDOWS_DRIVE_PATH = /^([a-zA-Z]):(?:\\|\/|$)/;
 
@@ -84,6 +86,39 @@ export function wslMountPathToWindows(
   return suffix ? windows + suffix.replace(/\//g, "\\") : windows;
 }
 
+function mountRoots(automountRoot: string): string[] {
+  return normalizeMountRoot(automountRoot) === WSL_DEFAULT_AUTOMOUNT_ROOT
+    ? [automountRoot]
+    : [automountRoot, WSL_DEFAULT_AUTOMOUNT_ROOT];
+}
+
+/** Current-workspace spelling of one stored entry; null when the view hides it. */
+function normalizeHistoryEntry(
+  entry: string,
+  env: PathHistoryEnv,
+  automountRoot: string,
+  roots: readonly string[],
+): string | null {
+  if (env.kind === "local") {
+    if (isWindowsDrivePath(entry)) return entry;
+    for (const root of roots) {
+      const display = wslMountPathToWindows(entry, root);
+      if (display) return display;
+    }
+    return null;
+  }
+  return isWindowsDrivePath(entry)
+    ? windowsPathToWsl(entry, automountRoot)
+    : entry;
+}
+
+/** Same directory spelled in either format compares equal in the current view. */
+function historyDisplayKey(display: string, env: PathHistoryEnv): string {
+  return env.kind === "local"
+    ? display.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()
+    : display.replace(/\/+$/, "");
+}
+
 /**
  * Rewrites the shared history for the active workspace: Windows view keeps
  * Windows paths, folds mount paths back to drive paths and hides Linux-only
@@ -95,37 +130,40 @@ export function normalizePathHistoryForEnv(
   env: PathHistoryEnv,
   automountRoot: string,
 ): string[] {
-  const roots =
-    normalizeMountRoot(automountRoot) === WSL_DEFAULT_AUTOMOUNT_ROOT
-      ? [automountRoot]
-      : [automountRoot, WSL_DEFAULT_AUTOMOUNT_ROOT];
+  const roots = mountRoots(automountRoot);
   const out: string[] = [];
   const seen = new Set<string>();
   for (const entry of history) {
-    let display: string | null;
-    if (env.kind === "local") {
-      if (isWindowsDrivePath(entry)) {
-        display = entry;
-      } else {
-        display = null;
-        for (const root of roots) {
-          display = wslMountPathToWindows(entry, root);
-          if (display) break;
-        }
-      }
-    } else {
-      display = isWindowsDrivePath(entry)
-        ? windowsPathToWsl(entry, automountRoot)
-        : entry;
-    }
+    const display = normalizeHistoryEntry(entry, env, automountRoot, roots);
     if (!display) continue;
-    const key =
-      env.kind === "local"
-        ? display.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()
-        : display.replace(/\/+$/, "");
+    const key = historyDisplayKey(display, env);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(display);
   }
   return out;
+}
+
+/**
+ * Drops stored entries whose directory the current workspace view could not
+ * find on disk. `missing` holds normalized (visible) paths reported missing;
+ * entries this view hides (e.g. Linux paths in a Windows workspace) stay
+ * because their existence cannot be checked from here.
+ */
+export function pruneMissingPathHistory(
+  history: readonly string[],
+  env: PathHistoryEnv,
+  automountRoot: string,
+  missing: ReadonlySet<string>,
+): string[] {
+  if (missing.size === 0) return [...history];
+  const roots = mountRoots(automountRoot);
+  const missingKeys = new Set(
+    [...missing].map((path) => historyDisplayKey(path, env)),
+  );
+  return history.filter((entry) => {
+    const display = normalizeHistoryEntry(entry, env, automountRoot, roots);
+    if (display === null) return true;
+    return !missingKeys.has(historyDisplayKey(display, env));
+  });
 }
