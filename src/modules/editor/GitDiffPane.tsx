@@ -14,6 +14,7 @@ import {
   getCachedDiff,
   workingDiffKey,
 } from "./lib/diffCache";
+import { diffSignGutter } from "./lib/diffSigns";
 import {
   buildSharedExtensions,
   DEFAULT_INDENT,
@@ -86,6 +87,35 @@ const DIFF_THEME = EditorView.theme({
     fontSize: "10.5px",
     padding: "2px 8px",
     opacity: 0.7,
+  },
+  ".cm-diffSignGutter": {
+    width: "14px",
+  },
+  ".cm-diffSignGutter .cm-gutterElement": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "0",
+    fontFamily: "monospace",
+    fontWeight: "600",
+  },
+  ".cm-diffSignAdded::before": {
+    content: '"+"',
+    color: "#2ea043",
+  },
+  ".cm-diffSignDeleted": {
+    display: "flex",
+    flexDirection: "column",
+    width: "100%",
+    height: "100%",
+  },
+  ".cm-diffSignRow": {
+    flex: "1 1 0",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    lineHeight: "1",
+    color: "#e5534b",
   },
 });
 
@@ -226,6 +256,7 @@ export function GitDiffPane({ source, chipLabel, active }: Props) {
         syntaxHighlightDeletions: true,
         collapseUnchanged: { margin: 3, minSize: 6 },
       }),
+      diffSignGutter(),
       DIFF_THEME,
     ],
     [originalContent, langExt],
