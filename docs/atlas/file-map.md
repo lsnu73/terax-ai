@@ -3,7 +3,7 @@
 > 只收录有业务含义的源文件。自动生成文件、测试、构建脚本和纯配置不在此列。
 > 一个文件涉及多个功能时，第二列登记主归属，其余登记在第三列。
 > 表格是唯一数据源；目录树由 project-atlas 的 render-file-map-tree.sh 生成，不要手改。
-> 最后校验：2026-12-06
+> 最后校验：2026-12-13
 
 ## 按目录浏览
 
@@ -43,7 +43,7 @@ src/
 │   ├── components/
 │   │   ├── CloseDialogs.tsx — [关闭窗口与系统托盘] 退出/缩小到托盘选择窗口与「记住我的选择」（次：标签关闭确认）
 │   │   ├── WindowEdgeValves.tsx — [无边框窗口与边框交互] 左右边框拖拽阀：阀段开关/拖动侧栏与 AI 面板，其余边框区域交系统原生 resize（次：AI面板、文件资源管理器）
-│   │   └── WorkspaceSurface.tsx — [终端链接打开] 透传预览与块搜索回调，并在工作区层渲染设置页；把设置 tab 可见性传给离页保存提示（次：工作区渲染、设置页、终端命令与结果块）
+│   │   └── WorkspaceSurface.tsx — [终端链接打开] 透传预览与块搜索回调，并在工作区层渲染设置页、Git 差异与历史栈；把设置 tab 可见性传给离页保存提示（次：工作区渲染、设置页、终端命令与结果块、Git 历史与提交差异）
 │   ├── hooks/
 │   │   └── useAppCloseGuard.ts — [关闭窗口与系统托盘] 关闭请求总入口：读取 `closeAction`、选择窗口、托盘隐藏与退出前守卫（次：会话落盘守卫）
 │   └── lib/
@@ -116,15 +116,28 @@ src/
 │   │       ├── fuzzy.ts — [命令面板] 命令模糊匹配打分
 │   │       ├── mode.ts — [命令面板] `>` 前缀路径模式解析与 `#`/`?` 查询分流（次：终端路径历史）
 │   │       └── mru.ts — [命令面板] 会话内最近使用排序
+│   ├── editor/
+│   │   ├── GitDiffPane.tsx — [Git 历史与提交差异] 提交与工作区差异视图：merge view、二进制/大文件回退、差异符号 gutter（次：源代码管理）
+│   │   └── lib/
+│   │       └── diffSigns.ts — [Git 历史与提交差异] 新增/删除行纯函数与行号左侧 `+`/`-` gutter
 │   ├── explorer/
 │   │   ├── ExplorerSearch.tsx — [文件资源管理器] 模糊查询、搜索树渲染、键盘导航与目录折叠
 │   │   ├── FileExplorer.tsx — [文件资源管理器] 普通树与搜索视图容器、文件搜索按钮动态标题；接收组合后的路径投放目标（次：快捷键提示、AI面板）
 │   │   └── lib/
 │   │       ├── searchTree.ts — [文件资源管理器] 命中到裁剪目录树的纯转换、祖先去重与可见行计算
 │   │       └── useExplorerDnd.ts — [文件资源管理器] 指针拖拽、拖动浮层与多目标链（`combinePathDropTargets`）（次：AI面板、终端路径投放）
+│   ├── git-history/
+│   │   ├── GitHistoryPane.tsx — [Git 历史与提交差异] 历史列表分页、过滤、提交图行、详情弹窗、SHA 点击复制、文件列表与弹窗高度约束（次：标签内搜索、标签页管理）
+│   │   ├── GitHistoryStack.tsx — [Git 历史与提交差异] 取活动历史标签并渲染面板（次：标签页管理）
+│   │   ├── GitHistoryStackLazy.tsx — [Git 历史与提交差异] 历史面板的懒加载包装
+│   │   ├── GraphRail.tsx — [Git 历史与提交差异] 提交图 SVG 轨道：节点、直连与分支曲线，可见 lane 上限 6
+│   │   └── lib/
+│   │       ├── graph.ts — [Git 历史与提交差异] 提交图 lane 布局纯函数，支持按页增量追加
+│   │       └── remoteWebUrl.ts — [Git 历史与提交差异] 远程地址解析与 GitHub/GitLab/Bitbucket 提交页 URL
 │   ├── header/
 │   │   ├── Header.tsx — [快捷键提示] 设置、侧栏、命令面板按钮提示与通知铃铛入口（次：顶栏布局、通知中心）
-│   │   └── SearchInline.tsx — [快捷键提示] Ctrl+F 与命令块查找共用的弹窗，按 target 切换全文或局部控制器；无 target 时不渲染（次：标签内搜索、终端命令与结果块）
+│   │   ├── SearchInline.tsx — [快捷键提示] Ctrl+F 与命令块查找共用的弹窗，按 target 切换全文或局部控制器；无 target 时不渲染（次：标签内搜索、终端命令与结果块、Git 历史与提交差异）
+│   │   └── searchDismiss.ts — [标签内搜索] 指针按下时的弹窗关闭分流：Git 历史目标且落在列表区域内时保持搜索弹窗（次：Git 历史与提交差异）
 │   ├── i18n/
 │   │   └── locales/
 │   │       ├── en/
@@ -171,9 +184,9 @@ src/
 │   │   ├── SshPassphraseDialog.tsx — [源代码管理] 加密 SSH key 的密码对话框：密码仅本次重试使用，不存储
 │   │   ├── repositoryTarget.ts — [源代码管理] follow-context / fixed 仓库目标模型与 scope 键
 │   │   ├── statusConsumers.ts — [源代码管理] live 消费者判定：panel/gitTab/explorer 装饰是否保持新鲜
-│   │   ├── useRepositoryTargeting.ts — [源代码管理] per-space 固定仓库目标的读取/设置/清除与解析
+│   │   ├── useRepositoryTargeting.ts — [源代码管理] per-space 固定仓库目标的读取/设置/清除与解析；按路径解析仓库并打开 Git 历史标签（次：Git 历史与提交差异）
 │   │   ├── useSourceControl.ts — [源代码管理] status 刷新计划与节流自动 fetch、`runRemoteAction` 远程操作、失败通知与 SSH 鉴权识别
-│   │   ├── useSourceControlContext.ts — [源代码管理] 汇聚 tab/cwd/侧栏可见性并驱动 `useSourceControl`
+│   │   ├── useSourceControlContext.ts — [源代码管理] 汇聚 tab/cwd/侧栏可见性并驱动 `useSourceControl`；从当前上下文打开 Git 历史标签（次：Git 历史与提交差异）
 │   │   └── useSourceControlPanel.ts — [源代码管理] 面板流程编排：暂存/提交/推送、SSH 密码对话框状态；提交信息生成复用（次：AI提交信息生成）
 │   ├── statusbar/
 │   │   ├── CwdBreadcrumb.tsx — [状态栏工作区与路径] 路径面包屑、子目录导航与折叠路径受控菜单（次：终端路径历史）
@@ -183,7 +196,7 @@ src/
 │   │   ├── NewTabMenu.tsx — [标签页管理] 新建标签类型与编码代理启动入口，菜单显示快捷键（次：快捷键提示）
 │   │   ├── TabBar.tsx — [标签页管理] 标签栏、受控右键菜单与捕获阶段外部点击关闭（次：快捷键提示）
 │   │   └── lib/
-│   │       ├── useTabs.ts — [撤销终端窗格拆分] 记录拆分历史、恢复焦点、维护终端标签与 settings tab 单例（次：终端命令与结果块、标签与分屏状态、AI面板）
+│   │       ├── useTabs.ts — [撤销终端窗格拆分] 记录拆分历史、恢复焦点、维护终端标签与 settings tab 单例；`planCommitHistoryOpen` 与 `openCommitFileDiffTab` 按仓库/SHA/路径复用历史与提交文件标签（次：终端命令与结果块、标签与分屏状态、AI面板、Git 历史与提交差异）
 │   │       └── useWorkspaceCwd.ts — [标签页管理] 新建终端标签的 cwd 继承：活动终端 cwd → 最近终端 cwd → home；同时产出资源管理器根
 │   ├── terminal/
 │   │   ├── PaneTreeView.tsx — [终端链接打开] 分屏叶节点与块搜索回调透传（次：终端分屏、终端命令与结果块）
@@ -257,7 +270,7 @@ src/
 | `src/components/ai-elements/chat-code.tsx` | [AI命令运行到终端](features/AI命令运行到终端.md) | AI 对话 | AI 回答中的命令代码块卡片与「运行」按钮（RunInTerminalButton）；代码高亮与复制 |
 | `src/components/ai-elements/tool.tsx` | [AI命令运行到终端](features/AI命令运行到终端.md) | AI 对话与工具审批 | 仅 `SuggestCommandCard`（suggest_command 结果的插入按钮）；其余工具渲染属 AI 对话与工具审批（未覆盖） |
 | `src/components/ui/resizable.tsx` | [AI面板](features/AI面板.md) | 可调整布局 | 分隔线、拖拽热区与常驻六点握把；握把静止/悬停/拖拽三级对比色 |
-| `src/app/components/WorkspaceSurface.tsx` | [终端链接打开](features/终端链接打开.md) | 工作区渲染、[设置页](features/设置页.md)、[终端命令与结果块](features/终端命令与结果块.md) | 透传预览与块搜索回调，并在工作区层渲染设置页；把设置 tab 可见性传给离页保存提示 |
+| `src/app/components/WorkspaceSurface.tsx` | [终端链接打开](features/终端链接打开.md) | 工作区渲染、[设置页](features/设置页.md)、[终端命令与结果块](features/终端命令与结果块.md)、[Git 历史与提交差异](features/Git历史与提交差异.md) | 透传预览与块搜索回调，并在工作区层渲染设置页、Git 差异与历史栈；把设置 tab 可见性传给离页保存提示 |
 | `src/app/hooks/useAppCloseGuard.ts` | [关闭窗口与系统托盘](features/关闭窗口与系统托盘.md) | 会话落盘守卫 | 关闭请求总入口：读取 `closeAction`、选择窗口、托盘隐藏与退出前守卫 |
 | `src/app/lib/appTray.ts` | [关闭窗口与系统托盘](features/关闭窗口与系统托盘.md) | 系统托盘 | `ensureTray` 创建或复用常驻托盘；`minimizeToTray` 确认托盘可用后隐藏窗口，失败回落退出 |
 | `src/app/components/CloseDialogs.tsx` | [关闭窗口与系统托盘](features/关闭窗口与系统托盘.md) | 标签关闭确认 | 退出/缩小到托盘选择窗口与「记住我的选择」 |
@@ -282,7 +295,8 @@ src/
 | `src/modules/agents/lib/types.ts` | [通知中心](features/通知中心.md) | 外部编码代理管理 | Agent/运行时通知联合类型 |
 | `src/modules/agents/store/agentStore.ts` | [通知中心](features/通知中心.md) | 外部编码代理管理 | 活跃 Agent、50 条通知历史、已读与稳定 ID 更新 |
 | `src/modules/agents/lib/route.ts` | [通知中心](features/通知中心.md) | 外部编码代理管理 | Agent 通知送达、正文入队和应用内显示方式 |
-| `src/modules/header/SearchInline.tsx` | [快捷键提示](features/快捷键提示.md) | [标签内搜索](features/标签内搜索.md)、[终端命令与结果块](features/终端命令与结果块.md) | Ctrl+F 与命令块查找共用的弹窗，按 target 切换全文或局部控制器；无 target 时不渲染 |
+| `src/modules/header/SearchInline.tsx` | [快捷键提示](features/快捷键提示.md) | [标签内搜索](features/标签内搜索.md)、[终端命令与结果块](features/终端命令与结果块.md)、[Git 历史与提交差异](features/Git历史与提交差异.md) | Ctrl+F 与命令块查找共用的弹窗，按 target 切换全文或局部控制器；无 target 时不渲染 |
+| `src/modules/header/searchDismiss.ts` | [标签内搜索](features/标签内搜索.md) | [Git 历史与提交差异](features/Git历史与提交差异.md) | 指针按下时的弹窗关闭分流：Git 历史目标且落在列表区域内时保持搜索弹窗 |
 | `src/modules/statusbar/StatusBar.tsx` | [状态栏工作区与路径](features/状态栏工作区与路径.md) | [代理](features/代理.md)、[AI面板](features/AI面板.md) | 组装工作区环境、路径导航和状态操作入口 |
 | `src/modules/statusbar/WorkspaceEnvSelector.tsx` | [状态栏工作区与路径](features/状态栏工作区与路径.md) | 无 | Windows/WSL 工作区选择、发行版懒加载与受控菜单 |
 | `src/modules/statusbar/CwdBreadcrumb.tsx` | [状态栏工作区与路径](features/状态栏工作区与路径.md) | [终端路径历史](features/终端路径历史.md) | 路径面包屑、子目录导航与折叠路径受控菜单 |
@@ -308,7 +322,7 @@ src/
 | `src/modules/explorer/lib/useExplorerDnd.ts` | [文件资源管理器](features/文件资源管理器.md) | [AI面板](features/AI面板.md)、终端路径投放 | 指针拖拽、拖动浮层与多目标链（`combinePathDropTargets`） |
 | `src/modules/explorer/ExplorerSearch.tsx` | [文件资源管理器](features/文件资源管理器.md) | 无 | 模糊查询、搜索树渲染、键盘导航与目录折叠 |
 | `src/modules/explorer/lib/searchTree.ts` | [文件资源管理器](features/文件资源管理器.md) | 无 | 命中到裁剪目录树的纯转换、祖先去重与可见行计算 |
-| `src/modules/tabs/lib/useTabs.ts` | [撤销终端窗格拆分](features/撤销终端窗格拆分.md) | [终端命令与结果块](features/终端命令与结果块.md)、标签与分屏状态、[AI面板](features/AI面板.md) | 记录拆分历史、恢复焦点、维护终端标签与 settings tab 单例 |
+| `src/modules/tabs/lib/useTabs.ts` | [撤销终端窗格拆分](features/撤销终端窗格拆分.md) | [终端命令与结果块](features/终端命令与结果块.md)、标签与分屏状态、[AI面板](features/AI面板.md)、[Git 历史与提交差异](features/Git历史与提交差异.md) | 记录拆分历史、恢复焦点、维护终端标签与 settings tab 单例；`planCommitHistoryOpen` 与 `openCommitFileDiffTab` 按仓库/SHA/路径复用历史与提交文件标签 |
 | `src/modules/tabs/lib/useWorkspaceCwd.ts` | [标签页管理](features/标签页管理.md) | 无 | 新建终端标签的 cwd 继承：活动终端 cwd → 最近终端 cwd → home；同时产出资源管理器根 |
 | `src/modules/terminal/lib/panes.ts` | [撤销终端窗格拆分](features/撤销终端窗格拆分.md) | [终端链接打开](features/终端链接打开.md) | 叶节点查询、拆分与移除 |
 | `src/modules/terminal/lib/terminalSessionApi.ts` | [撤销终端窗格拆分](features/撤销终端窗格拆分.md) | 终端会话生命周期、[代理](features/代理.md)、[标签页管理](features/标签页管理.md) | 释放被撤销窗格资源；`restartSession`/`restartAllSessions` 刷新终端让新设置生效，重启前保留最新 cwd |
@@ -392,9 +406,17 @@ src/
 | `src/modules/source-control/useSourceControl.ts` | [源代码管理](features/源代码管理.md) | 无 | status 刷新计划与节流自动 fetch、`runRemoteAction` 远程操作、失败通知与 SSH 鉴权识别 |
 | `src/modules/source-control/SshPassphraseDialog.tsx` | [源代码管理](features/源代码管理.md) | 无 | 加密 SSH key 的密码对话框：密码仅本次重试使用，不存储 |
 | `src/modules/source-control/repositoryTarget.ts` | [源代码管理](features/源代码管理.md) | 无 | follow-context / fixed 仓库目标模型与 scope 键 |
-| `src/modules/source-control/useRepositoryTargeting.ts` | [源代码管理](features/源代码管理.md) | 无 | per-space 固定仓库目标的读取/设置/清除与解析 |
-| `src/modules/source-control/useSourceControlContext.ts` | [源代码管理](features/源代码管理.md) | 无 | 汇聚 tab/cwd/侧栏可见性并驱动 `useSourceControl` |
+| `src/modules/source-control/useRepositoryTargeting.ts` | [源代码管理](features/源代码管理.md) | [Git 历史与提交差异](features/Git历史与提交差异.md) | per-space 固定仓库目标的读取/设置/清除与解析；按路径解析仓库并打开 Git 历史标签 |
+| `src/modules/source-control/useSourceControlContext.ts` | [源代码管理](features/源代码管理.md) | [Git 历史与提交差异](features/Git历史与提交差异.md) | 汇聚 tab/cwd/侧栏可见性并驱动 `useSourceControl`；从当前上下文打开 Git 历史标签 |
 | `src/modules/source-control/statusConsumers.ts` | [源代码管理](features/源代码管理.md) | 无 | live 消费者判定：panel/gitTab/explorer 装饰是否保持新鲜 |
+| `src/modules/git-history/GitHistoryPane.tsx` | [Git 历史与提交差异](features/Git历史与提交差异.md) | [标签内搜索](features/标签内搜索.md)、[标签页管理](features/标签页管理.md) | 历史列表分页、过滤、提交图行、详情弹窗、SHA 点击复制、文件列表与弹窗高度约束 |
+| `src/modules/git-history/GitHistoryStack.tsx` | [Git 历史与提交差异](features/Git历史与提交差异.md) | [标签页管理](features/标签页管理.md) | 取活动历史标签并渲染面板 |
+| `src/modules/git-history/GitHistoryStackLazy.tsx` | [Git 历史与提交差异](features/Git历史与提交差异.md) | 无 | 历史面板的懒加载包装 |
+| `src/modules/git-history/GraphRail.tsx` | [Git 历史与提交差异](features/Git历史与提交差异.md) | 无 | 提交图 SVG 轨道：节点、直连与分支曲线，可见 lane 上限 6 |
+| `src/modules/git-history/lib/graph.ts` | [Git 历史与提交差异](features/Git历史与提交差异.md) | 无 | 提交图 lane 布局纯函数，支持按页增量追加 |
+| `src/modules/git-history/lib/remoteWebUrl.ts` | [Git 历史与提交差异](features/Git历史与提交差异.md) | 无 | 远程地址解析与 GitHub/GitLab/Bitbucket 提交页 URL |
+| `src/modules/editor/GitDiffPane.tsx` | [Git 历史与提交差异](features/Git历史与提交差异.md) | [源代码管理](features/源代码管理.md) | 提交与工作区差异视图：merge view、二进制/大文件回退、差异符号 gutter |
+| `src/modules/editor/lib/diffSigns.ts` | [Git 历史与提交差异](features/Git历史与提交差异.md) | 无 | 新增/删除行纯函数与行号左侧 `+`/`-` gutter |
 | `src-tauri/src/modules/git/askpass.rs` | [源代码管理](features/源代码管理.md) | 无 | SSH askpass 临时脚本与密码环境变量注入，guard drop 清理 |
 | `src-tauri/src/modules/git/process.rs` | [源代码管理](features/源代码管理.md) | git 模块共用 | git 进程封装：禁交互环境基线、`run_git_with_env` 叠加 askpass 环境 |
 | `src-tauri/src/modules/git/operations.rs` | [源代码管理](features/源代码管理.md) | Git 历史与提交差异等 | `push` 支持可选 passphrase；跟踪配置缺失时按同名远程分支推断上游并显式推送/拉取；status/diff/log/discard 等 git 操作 |

@@ -176,6 +176,18 @@
 - 决策依据：见 decisions/2026-11-15-加密SSH key推送用askpass脚本解锁.md、decisions/2026-11-15-远程操作失败改为通知展示.md、decisions/2026-12-06-上游分支缺失时按同名远程分支推断.md
 - 易错点：见 pitfalls/2026-11-15-无TTY下加密SSH key被静默跳过.md；上游推断只在同名远程跟踪分支已存在时生效，且不写入 `branch.<名称>.remote/merge`，不要把推断结果当作已配置的上游回写仓库。
 
+### Git 历史与提交差异  `src/modules/git-history/`、`src/modules/editor/GitDiffPane.tsx`、`src/modules/editor/lib/diffSigns.ts`
+- 职责：独立标签页浏览提交图与历史列表，Ctrl+F 过滤提交，点击提交查看详情与文件差异；工作区与提交文件差异在行号左侧标出 `+`/`-`。
+- 对外暴露：`GitHistorySearchHandle`（`setQuery`/`clearQuery`/`matchCount`）；`planCommitHistoryOpen`、`openCommitFileDiffTab`（标签复用键：仓库、SHA、路径）；`diffSignGutter()`。
+- 关键依赖：
+  1. `SearchInline` 的外部点击关闭规则依赖 Git 历史列表根节点与详情弹窗上的 `data-git-history-pane` 标记，判断集中在 `searchDismiss.ts`。去掉标记或改成「Git 历史一律不关闭」，过滤搜索会点击提交即失效，或让弹窗残留到新标签；目标类型变化时必须只重置弹窗，不能对新目标调 `clearQuery` 或抢焦点。
+  2. 提交详情弹窗是「固定头部 + 滚动列表」：头部限高并自身滚动，文件区有最小高度，二者必须成对存在（INV-026）。
+  3. 提交图布局缓存以「首提交 SHA + 已处理长度」判定能否增量追加；换仓库或刷新后首提交变化会整体重算，不能只按长度拼接。
+  4. 删除行的 `-` 符号依赖 `@codemirror/merge` 的 widget 块 `from` 与 chunk `fromB` 对齐；升级 merge 包后要复核，失效时符号会静默消失。
+- 代码索引：见 [atlas/features/Git历史与提交差异.md](../atlas/features/Git历史与提交差异.md)
+- 决策依据：见 decisions/2026-12-13-Git历史过滤式搜索在列表内点击时不收起.md
+- 易错点：见 pitfalls/2026-12-13-提交详情弹窗头部不封顶挤掉文件列表.md、pitfalls/2026-12-13-过滤搜索持有已切走的搜索目标.md
+
 ## 构建与打包
 
 ### 打包链路  `pnpm tauri build`

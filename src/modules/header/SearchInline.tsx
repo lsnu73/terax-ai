@@ -2,10 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { SearchOptions } from "@/lib/searchOptions";
 import type { EditorPaneHandle } from "@/modules/editor";
-import {
-  shortcutHintLabel,
-  useShortcutHint,
-} from "@/modules/shortcuts";
+import { shortcutHintLabel, useShortcutHint } from "@/modules/shortcuts";
 import type { TerminalSearchController } from "@/modules/terminal/search/TerminalSearchController";
 import {
   ArrowDown01Icon,
@@ -25,6 +22,10 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import {
+  keepsSearchOnPointerDown,
+  FILTER_SEARCH_PANE_ATTR,
+} from "./searchDismiss";
 
 const TERM_DECORATIONS = {
   matchBackground: "#515c6a",
@@ -160,19 +161,38 @@ export const SearchInline = forwardRef<SearchInlineHandle, Props>(
       setOpen(false);
     }, [target, open]);
 
-    // 点击弹窗/按钮以外区域关闭。
+    // 点击弹窗/按钮以外区域关闭；过滤式搜索点击列表内部不关闭。
     useEffect(() => {
       if (!open) return;
       const onPointerDown = (event: PointerEvent) => {
         const node = event.target as Node;
         if (popupRef.current?.contains(node)) return;
         if (buttonRef.current?.contains(node)) return;
+        const insideFilterPane =
+          node instanceof Element &&
+          node.closest(`[${FILTER_SEARCH_PANE_ATTR}]`) !== null;
+        if (keepsSearchOnPointerDown(target?.kind ?? null, insideFilterPane))
+          return;
         close();
       };
       document.addEventListener("pointerdown", onPointerDown, true);
       return () =>
         document.removeEventListener("pointerdown", onPointerDown, true);
-    }, [open, close]);
+    }, [open, close, target]);
+
+    // 过滤式搜索跨标签保留会把旧查询带到新标签：目标类型变化时收起，
+    // 只重置弹窗状态，不向新目标写入 clearQuery，也不抢焦点。
+    const targetKind = target?.kind ?? null;
+    const prevTargetKindRef = useRef(targetKind);
+    useEffect(() => {
+      const previous = prevTargetKindRef.current;
+      prevTargetKindRef.current = targetKind;
+      if (!open || previous === targetKind) return;
+      window.clearTimeout(statsTimerRef.current);
+      setQ("");
+      setStats(null);
+      setOpen(false);
+    }, [targetKind, open]);
 
     const refreshStats = useCallback(() => {
       if (!q || !target) {

@@ -15,10 +15,12 @@ import {
   type GitLogEntry,
 } from "@/modules/ai/lib/native";
 import { FileIcon } from "@/modules/explorer/FileIcon";
+import { FILTER_SEARCH_PANE_ATTR } from "@/modules/header/searchDismiss";
 import {
   Copy01Icon,
   File02Icon,
   LinkSquare02Icon,
+  Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -52,6 +54,8 @@ import {
 const RAIL_RESERVED_PX = railWidth(MAX_VISIBLE_LANES);
 // rail | sha | subject(capped) | spacer(absorbs slack) | author(hugs) | date | changes
 const GRID_TEMPLATE = `${RAIL_RESERVED_PX + 4}px 60px minmax(0, 560px) minmax(12px, 1fr) minmax(140px, max-content) 96px 116px`;
+
+const FILTER_PANE_ATTR = { [FILTER_SEARCH_PANE_ATTR]: "" } as const;
 
 const PAGE_SIZE = 30;
 const ROW_HEIGHT = 32;
@@ -517,7 +521,10 @@ export function GitHistoryPane({
 
   return (
     <TooltipProvider delayDuration={500} skipDelayDuration={200}>
-      <div className="flex h-full min-h-0 flex-col bg-background [contain:layout_style]">
+      <div
+        {...FILTER_PANE_ATTR}
+        className="flex h-full min-h-0 flex-col bg-background [contain:layout_style]"
+      >
         {loadStatus === "initial" && commits.length === 0 ? (
           <CenterPlaceholder>
             <Spinner className="size-4" />
@@ -597,6 +604,7 @@ export function GitHistoryPane({
                         graphRow={graphByCommit.get(commit.sha) ?? null}
                         maxLaneCount={maxLaneCount}
                         gridTemplate={gridTemplate}
+                        onCopySha={copyToClipboard}
                         onClick={handleRowClick}
                       />
                     </div>
@@ -657,6 +665,7 @@ export function GitHistoryPane({
               )
             : null}
           <PopoverContent
+            {...FILTER_PANE_ATTR}
             side="bottom"
             align="start"
             sideOffset={4}
@@ -704,6 +713,7 @@ type CommitRowProps = {
   graphRow: GraphRow | null;
   maxLaneCount: number;
   gridTemplate: string;
+  onCopySha: (sha: string) => void;
   onClick: (sha: string, event: React.MouseEvent<HTMLElement>) => void;
 };
 
@@ -714,16 +724,31 @@ const CommitRow = memo(function CommitRow({
   graphRow,
   maxLaneCount,
   gridTemplate,
+  onCopySha,
   onClick,
 }: CommitRowProps) {
   const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const id = window.setTimeout(() => setCopied(false), 1100);
+    return () => window.clearTimeout(id);
+  }, [copied]);
   const date = compactDate(commit.timestampSecs);
   const initials = authorInitials(commit.author);
   const totalStat = commit.insertions + commit.deletions;
   return (
     <button
       type="button"
-      onClick={(event) => onClick(commit.sha, event)}
+      onClick={(event) => {
+        // SHA 单元格点击复制，不打开提交详情。
+        if ((event.target as HTMLElement).closest("[data-copy-sha]")) {
+          onCopySha(commit.sha);
+          setCopied(true);
+          return;
+        }
+        onClick(commit.sha, event);
+      }}
       className={cn(
         "group relative grid h-full w-full cursor-pointer items-center gap-3 border-l-2 border-transparent pr-3 text-left transition-colors",
         active ? "border-l-primary/70 bg-accent/45" : "hover:bg-accent/25",
@@ -740,8 +765,21 @@ const CommitRow = memo(function CommitRow({
           />
         ) : null}
       </div>
-      <span className="pl-px font-mono text-[10.5px] tabular-nums text-muted-foreground/80">
-        {commit.shortSha}
+      <span
+        data-copy-sha
+        className={cn(
+          "inline-flex w-fit max-w-full cursor-pointer items-center gap-1 font-mono text-[10.5px] tabular-nums",
+          copied
+            ? "text-emerald-600 dark:text-emerald-400"
+            : "text-muted-foreground/80 hover:text-foreground",
+        )}
+        title={t("gitHistory.copySha")}
+      >
+        {copied ? (
+          <HugeiconsIcon icon={Tick02Icon} size={11} strokeWidth={2.2} />
+        ) : (
+          commit.shortSha
+        )}
       </span>
       <span
         className={cn(
@@ -858,12 +896,16 @@ function CommitDetail({
 
   return (
     <div className="flex max-h-[60vh] min-h-0 flex-col">
-      <div className="shrink-0 border-b border-border/45 p-3">
+      {/* 提交信息可能很长：限定高度并允许内部滚动，避免挤掉下方文件列表。 */}
+      <div className="max-h-[30vh] shrink-0 overflow-y-auto border-b border-border/45 p-3 [scrollbar-gutter:stable]">
         <div className="flex items-start gap-2">
           <span className="mt-px shrink-0 rounded bg-muted/65 px-1.5 py-0.5 font-mono text-[10.5px] leading-none tabular-nums text-muted-foreground">
             {commit.shortSha}
           </span>
-          <div className="min-w-0 flex-1 text-[12.5px] font-semibold leading-snug text-foreground">
+          <div
+            className="min-w-0 flex-1 text-[12.5px] font-semibold leading-snug text-foreground"
+            title={commit.subject}
+          >
             {commit.subject || (
               <span className="text-muted-foreground">
                 {t("gitHistory.noSubject")}
@@ -918,7 +960,7 @@ function CommitDetail({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-[7rem] flex-1 flex-col overflow-hidden">
         <CommitFiles
           commit={commit}
           filesEntry={filesEntry}

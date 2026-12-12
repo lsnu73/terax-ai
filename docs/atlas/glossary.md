@@ -1,6 +1,6 @@
 # 术语表
 
-> 最后校验：2026-12-06
+> 最后校验：2026-12-13
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
@@ -18,3 +18,5 @@
 | 粘贴漏斗 | 「粘贴的命令」「粘贴进去的东西」「粘贴后多出空命令」 | `src/modules/terminal/ghostty/input/GhosttyInputController.ts:208` 的 `paste` | 剪贴板、原生粘贴、文件拖放、AI 注入的统一粘贴入口：先 trim 首尾空白，再经 WSL 路径转换与粘贴编码写入会话 | AI 命令执行（不经终端提示符）；`encodeTerminalSubmission`（提交编码，自带结尾回车） |
 | 上游分支（upstream） | 「上游分支」「跟踪分支」「远程跟踪分支」 | `src-tauri/src/modules/git/types.rs:37` 的 `GitStatusSnapshot.upstream` | 当前分支对应的远程分支，来自 `branch.<名称>.remote/merge` 配置，或按同名远程跟踪分支推断 | 远程仓库（`remote.origin.url`） |
 | 终端标签刷新 | 「刷新标签页」「刷新终端」 | `src/modules/terminal/lib/terminalSessionApi.ts:78` 的 `restartSession` | 关闭并重建该窗格的 shell，保留窗格布局，按最新上报的 cwd 重建 | 重新加载应用窗口、整页刷新 |
+| Git 历史 | 「Git提交图」「提交图」「Git 历史」 | `src/modules/git-history/GitHistoryPane.tsx:200` 的 `GitHistoryPane` | 独立标签页中按提交图加列表浏览仓库历史，支持 Ctrl+F 过滤与点击提交查看详情和文件差异 | 侧边栏的源代码管理面板（查看工作区变更与提交） |
+| 差异符号 | 「行号左侧的加减号」「差异的 + - 标识」 | `src/modules/editor/lib/diffSigns.ts:69` 的 `diffSignGutter` | 差异视图中在行号左侧标出新增/改动行的 `+` 与整块删除行的 `-` | 改动行背景色与改动文字底色（颜色高亮，不带符号） |

@@ -129,3 +129,8 @@
   - 违反代价：主窗口可见时无法从托盘直接恢复或退出；若在 i18n 就绪前创建，原生菜单会使用错误语言的标签；若窗口隐藏时销毁托盘，窗口隐藏后用户将失去图形控制入口。
   - 强制点：`src/main.tsx` 在初始化完成后调用 `ensureTray()`；`src/app/lib/appTray.ts` 的 `minimizeToTray()` 只确认托盘存在后隐藏窗口；`src-tauri/src/modules/tray.rs` 仅暴露幂等的 `tray_show`，不再注册销毁命令；`src/app/lib/appTray.test.ts` 锁定创建先于隐藏及隐藏失败不销毁托盘。
   - 代码索引：见 [atlas/features/关闭窗口与系统托盘.md](../atlas/features/关闭窗口与系统托盘.md)；决策依据见 [decisions/2026-11-25-系统托盘启动时常驻.md](decisions/2026-11-25-系统托盘启动时常驻.md)。
+
+- **INV-026** 高度受限的弹窗采用「固定头部 + 滚动列表」结构时，头部必须设置高度上限并允许自身滚动，列表区必须设置最小高度；禁止只靠外层 `max-height` 加 `overflow-hidden` 裁剪内容。
+  - 违反代价：长标题或长元信息会把列表区压到 0 高度；外层截断后没有可滚动区域，鼠标滚轮失效，用户看不到也点不到列表内容。
+  - 强制点：`src/modules/git-history/GitHistoryPane.tsx:900` 的头部 `max-h-[30vh] overflow-y-auto`；`:963` 和 `:1028` 的文件区 `min-h-[7rem]` 与内部滚动容器。同类「头部 + 列表」弹窗照此结构实现。
+  - 代码索引：见 [atlas/features/Git历史与提交差异.md](../atlas/features/Git历史与提交差异.md)；坑点见 [pitfalls/2026-12-13-提交详情弹窗头部不封顶挤掉文件列表.md](pitfalls/2026-12-13-提交详情弹窗头部不封顶挤掉文件列表.md)。

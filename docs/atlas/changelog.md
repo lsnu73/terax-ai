@@ -82,3 +82,4 @@
 - 2026-11-26：修订「设置-关于」和部署发布指南：Release 工作流查询远端稳定版标签，仅构建数值版本最高的标签，同时推送多个标签时旧任务在编译前跳过；补充旧标签补发限制。
 - 2026-12-06：修订「源代码管理」与「标签页管理」：登记跟踪配置缺失时按同名远程跟踪分支推断上游（优先 origin、多远程歧义不推断、不改写配置）；登记新建终端标签的 cwd 继承规则与刷新标签按最新 cwd 重建 shell。新增 `src/modules/terminal/lib/restartCwd.ts`、`src/modules/tabs/lib/useWorkspaceCwd.ts` 到文件反查表并重绘目录树；术语表新增「上游分支」「终端标签刷新」。
 - 2026-12-08：修订「终端路径历史」：打开最近路径弹窗时扫描历史目录是否仍存在，确认不存在的从偏好中删除；新增 Rust 命令 `fs_paths_exist`、纯函数 `pruneMissingPathHistory`、IPC 封装 `findMissingPathHistoryEntries` 与 hook `usePathHistoryPicker`；登记 `src/modules/terminal/lib/pathHistoryExistence.ts` 与 `src-tauri/src/modules/fs/file.rs` 到文件反查表并重绘目录树。
+- 2026-12-13：新增「Git 历史与提交差异」功能文档（未覆盖 → 已覆盖）：登记提交图布局、分页历史、Ctrl+F 过滤、提交详情弹窗（SHA 点击复制、平台提交链接、文件列表）、提交文件与工作区差异、行号左侧差异符号 gutter；修订「标签内搜索」的弹窗关闭分流与目标类型切换重置；术语表新增「Git 历史」「差异符号」；文件反查表新增 9 个文件并重绘目录树；同步 lore 决策 1 条、坑点 2 条、约束 INV-026。
