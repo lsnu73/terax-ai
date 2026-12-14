@@ -188,6 +188,13 @@
 - 决策依据：见 decisions/2026-12-13-Git历史过滤式搜索在列表内点击时不收起.md
 - 易错点：见 pitfalls/2026-12-13-提交详情弹窗头部不封顶挤掉文件列表.md、pitfalls/2026-12-13-过滤搜索持有已切走的搜索目标.md
 
+### 文件资源管理器文件搜索  `src/modules/explorer/`、`src-tauri/src/modules/fs/index.rs`、`src-tauri/src/modules/fs/search.rs`
+- 职责：侧边栏按名称模糊搜索工作区文件；文件索引按根缓存，供搜索与 AI 工作区文件列表复用。
+- 对外暴露：`ExplorerSearch` 调用 `fs_search`；`useWorkspaceFiles` 调用 `fs_list_files`。
+- 关键依赖：[ExplorerSearch] →（`fs_search`，`IndexKey.include_ignored=true`）→ [FileIndexState] 全量遍历；[useWorkspaceFiles] →（`fs_list_files`，`include_ignored=false`）→ [FileIndexState] 过滤遍历。索引遍历模式必须与 `covers` 的失效范围一致：全量索引不能忽略 `PRUNE_DIRS` 目录内的变更，否则搜索结果陈旧。
+- 代码索引：见 [atlas/features/文件资源管理器.md](../atlas/features/文件资源管理器.md)
+- 决策依据：见 decisions/2026-12-15-文件搜索包含被忽略与被裁剪目录.md
+
 ## 构建与打包
 
 ### 打包链路  `pnpm tauri build`

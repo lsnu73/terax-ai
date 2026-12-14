@@ -36,7 +36,7 @@ Terax 是面向开发者的开源桌面开发工作区，以终端为中心，�
 | 改状态栏工作区环境、路径面包屑或其弹出菜单 | [features/状态栏工作区与路径.md](features/状态栏工作区与路径.md) | `src/modules/statusbar/WorkspaceEnvSelector.tsx`, `src/modules/statusbar/CwdBreadcrumb.tsx`, `src/lib/useCaptureOutsideDismiss.ts` |
 | 改预览端口菜单或预设 | [features/预览端口管理.md](features/预览端口管理.md) | `src/modules/preview/PreviewAddressBar.tsx`, `src/modules/preview/lib/portPresets.ts` |
 | 改命令面板命令或搜索模式 | [features/命令面板.md](features/命令面板.md) | `src/modules/command-palette/CommandPalette.tsx`, `src/modules/command-palette/commands.ts` |
-| 改文件搜索结果树或文件搜索交互 | [features/文件资源管理器.md](features/文件资源管理器.md) | `src/modules/explorer/ExplorerSearch.tsx`, `src/modules/explorer/lib/searchTree.ts` |
+| 改文件搜索范围、过滤规则、搜索结果树或文件搜索交互 | [features/文件资源管理器.md](features/文件资源管理器.md) | `src/modules/explorer/ExplorerSearch.tsx`, `src/modules/explorer/lib/searchTree.ts`, `src-tauri/src/modules/fs/search.rs`, `src-tauri/src/modules/fs/index.rs` |
 | 改按钮悬浮提示的快捷键格式 | [features/快捷键提示.md](features/快捷键提示.md) | `src/modules/shortcuts/components/ShortcutTooltip.tsx` |
 | 改 AI 面板、对话或 Composer | [features/AI面板.md](features/AI面板.md) | `src/modules/ai/components/AiPanel.tsx`, `src/modules/ai/components/AiChat.tsx`, `src/modules/ai/lib/composer.tsx`, `src/modules/ai/store/aiPanelStore.ts` |
 | 改 AI 面板附件展示、附件读取或拖拽附加 | [features/AI面板.md](features/AI面板.md) | `src/modules/ai/lib/composer.tsx`, `src/modules/ai/lib/aiAttachmentDrop.ts`, `src/modules/explorer/lib/useExplorerDnd.ts` |

@@ -110,6 +110,7 @@ pub fn run_search(
         root: root_path.clone(),
         show_hidden: show_hidden.unwrap_or(false),
         max_depth: None,
+        include_ignored: true,
     };
     let file_index = index.get_or_build(&key);
     let Some(ranked) = rank_fuzzy(&file_index.entries, q, cap, cancelled) else {
@@ -212,6 +213,7 @@ pub fn run_list_files(
         root: root_path,
         show_hidden: show_hidden.unwrap_or(false),
         max_depth: Some(depth),
+        include_ignored: false,
     };
     let file_index = index.get_or_build(&key);
     let mut files = file_index.entries.iter().filter(|(_, is_dir)| !is_dir);

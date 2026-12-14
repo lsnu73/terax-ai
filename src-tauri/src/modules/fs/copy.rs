@@ -284,6 +284,7 @@ mod tests {
             root: std::fs::canonicalize(dest.path()).unwrap(),
             show_hidden: false,
             max_depth: None,
+            include_ignored: false,
         };
         assert!(index.get_or_build(&key).entries.is_empty());
         let result = copy_batch(

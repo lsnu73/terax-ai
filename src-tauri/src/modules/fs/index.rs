@@ -21,8 +21,8 @@ use super::to_canon;
 /// where there is no .gitignore and the tree is effectively unbounded.
 pub const MAX_SCANNED: usize = 50_000;
 
-/// Directory names pruned unconditionally; they dominate scan time when present
-/// and are rarely useful in a file finder.
+/// Directory names pruned unconditionally from filtered walks; they dominate
+/// scan time when present and are rarely useful in a file finder.
 pub const PRUNE_DIRS: &[&str] = &[
     "node_modules",
     ".git",
@@ -104,6 +104,10 @@ pub struct IndexKey {
     pub root: PathBuf,
     pub show_hidden: bool,
     pub max_depth: Option<usize>,
+    /// Walk every entry under the root regardless of ignore rules and heavy-dir
+    /// pruning. Used by the explorer's file search; false keeps the filtered
+    /// listing used by the workspace file picker.
+    pub include_ignored: bool,
 }
 
 struct Slot {
@@ -120,6 +124,7 @@ struct Slot {
 struct Walk {
     id: u64,
     event_prefix: String,
+    include_ignored: bool,
     /// A change under the root was reported while walking: the listing may
     /// already be out of date.
     dirty: bool,
@@ -179,12 +184,12 @@ fn event_prefix(root: &Path) -> String {
 
 /// Whether a change at `path` (no trailing separator) can alter the index of
 /// the root behind `event_prefix`.
-fn covers(event_prefix: &str, path: &str) -> bool {
+fn covers(event_prefix: &str, path: &str, include_ignored: bool) -> bool {
     let root = event_prefix.trim_end_matches('/');
     if path == root {
         true
     } else if let Some(rest) = path.strip_prefix(event_prefix) {
-        !is_pruned_relative(rest)
+        include_ignored || !is_pruned_relative(rest)
     } else {
         // A change to an ancestor (rename of a parent) also invalidates.
         root.strip_prefix(path)
@@ -221,7 +226,7 @@ impl FileIndexState {
             return hit;
         }
         let prefix = event_prefix(&key.root);
-        let walk = self.begin_walk(&prefix);
+        let walk = self.begin_walk(&prefix, key.include_ignored);
         let index = Arc::new(build());
         if !walk.dirty() {
             self.insert(key, prefix, index.clone(), now);
@@ -229,13 +234,14 @@ impl FileIndexState {
         index
     }
 
-    fn begin_walk(&self, event_prefix: &str) -> WalkGuard<'_> {
+    fn begin_walk(&self, event_prefix: &str, include_ignored: bool) -> WalkGuard<'_> {
         let mut table = self.0.table.lock().unwrap_or_else(|e| e.into_inner());
         let id = table.next_walk;
         table.next_walk += 1;
         table.walks.push(Walk {
             id,
             event_prefix: event_prefix.to_string(),
+            include_ignored,
             dirty: false,
         });
         WalkGuard { inner: &self.0, id }
@@ -281,11 +287,13 @@ impl FileIndexState {
         let path = path.trim_end_matches('/');
         let mut table = self.0.table.lock().unwrap_or_else(|e| e.into_inner());
         for walk in &mut table.walks {
-            if covers(&walk.event_prefix, path) {
+            if covers(&walk.event_prefix, path, walk.include_ignored) {
                 walk.dirty = true;
             }
         }
-        table.slots.retain(|slot| !covers(&slot.event_prefix, path));
+        table
+            .slots
+            .retain(|slot| !covers(&slot.event_prefix, path, slot.key.include_ignored));
     }
 
     #[cfg(test)]
@@ -312,20 +320,21 @@ impl FileIndexState {
 }
 
 fn build_index(key: &IndexKey) -> FileIndex {
+    let include_ignored = key.include_ignored;
     let walker = WalkBuilder::new(&key.root)
         .hidden(!key.show_hidden)
-        .git_ignore(true)
-        .git_global(true)
-        .git_exclude(true)
-        .ignore(true)
-        .parents(true)
+        .git_ignore(!include_ignored)
+        .git_global(!include_ignored)
+        .git_exclude(!include_ignored)
+        .ignore(!include_ignored)
+        .parents(!include_ignored)
         .follow_links(false)
         .max_depth(key.max_depth)
-        .filter_entry(|dent| {
-            // Prune known-heavy dirs even when no .gitignore is present.
-            if dent.depth() == 0 {
+        .filter_entry(move |dent| {
+            if dent.depth() == 0 || include_ignored {
                 return true;
             }
+            // Prune known-heavy dirs even when no .gitignore is present.
             match dent.file_name().to_str() {
                 Some(name) => !PRUNE_DIRS.contains(&name),
                 None => true,
@@ -368,6 +377,7 @@ mod tests {
             root: root.to_path_buf(),
             show_hidden: false,
             max_depth: None,
+            include_ignored: false,
         }
     }
 
@@ -425,6 +435,36 @@ mod tests {
             ]
         );
         assert!(!index.truncated);
+    }
+
+    #[test]
+    fn inclusive_walk_keeps_ignored_and_pruned_entries() {
+        let dir = tree();
+        std::fs::write(dir.path().join(".ignore"), "ignored.txt\n").unwrap();
+        std::fs::write(dir.path().join("ignored.txt"), "").unwrap();
+        let mut inclusive = key(dir.path());
+        inclusive.include_ignored = true;
+        let index = build_index(&inclusive);
+        let rels: Vec<String> = index
+            .entries
+            .iter()
+            .map(|(rel, _)| rel.to_string())
+            .collect();
+        assert!(rels.contains(&"ignored.txt".to_string()));
+        assert!(rels.contains(&"node_modules/pkg/index.js".to_string()));
+        assert!(rels.contains(&"src/a.rs".to_string()));
+    }
+
+    #[test]
+    fn changes_inside_pruned_directories_invalidate_inclusive_index() {
+        let dir = tree();
+        let state = FileIndexState::default();
+        let mut inclusive = key(dir.path());
+        inclusive.include_ignored = true;
+        state.get_or_build_with(&inclusive, Instant::now(), || build_index(&inclusive));
+        let canonical = std::fs::canonicalize(dir.path()).unwrap();
+        state.note_change(&to_canon(canonical.join("node_modules/pkg")));
+        assert_eq!(state.slot_count(), 0);
     }
 
     #[test]

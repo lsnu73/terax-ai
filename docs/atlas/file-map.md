@@ -3,7 +3,7 @@
 > 只收录有业务含义的源文件。自动生成文件、测试、构建脚本和纯配置不在此列。
 > 一个文件涉及多个功能时，第二列登记主归属，其余登记在第三列。
 > 表格是唯一数据源；目录树由 project-atlas 的 render-file-map-tree.sh 生成，不要手改。
-> 最后校验：2026-12-13
+> 最后校验：2026-12-15
 
 ## 按目录浏览
 
@@ -15,7 +15,9 @@ src-tauri/
     └── modules/
         ├── file_manager.rs — [终端链接打开] 第三方文件管理器探测与打开命令
         ├── fs/
-        │   └── file.rs — [终端路径历史] `fs_paths_exist` 批量探测目录是否存在（仅 `NotFound` 视为缺失）；其余为文件读写与 stat（次：通用文件读写）
+        │   ├── file.rs — [终端路径历史] `fs_paths_exist` 批量探测目录是否存在（仅 `NotFound` 视为缺失）；其余为文件读写与 stat（次：通用文件读写）
+        │   ├── index.rs — [文件资源管理器] 按根文件索引缓存与 `IndexKey.include_ignored` 全量/过滤遍历；变更失效范围跟随索引模式
+        │   └── search.rs — [文件资源管理器] `fs_search` 模糊搜索与 `fs_list_files` 相对路径列表；搜索使用全量索引，列表保持过滤
         ├── git/
         │   ├── askpass.rs — [源代码管理] SSH askpass 临时脚本与密码环境变量注入，guard drop 清理
         │   ├── commands.rs — [源代码管理] git Tauri 命令注册；`git_push` 接受可选 passphrase（次：Git 历史与提交差异等）
@@ -398,6 +400,8 @@ src/
 | `src/modules/terminal/lib/useVisiblePathHistory.ts` | [终端路径历史](features/终端路径历史.md) | [状态栏工作区与路径](features/状态栏工作区与路径.md) | 组合工作区环境与 automount root，产出当前视图可见历史；`usePathHistoryPicker` 在弹窗打开时扫描一次并写回清理结果 |
 | `src/modules/terminal/lib/pathHistoryExistence.ts` | [终端路径历史](features/终端路径历史.md) | 无 | `fs_paths_exist` 的 IPC 封装：把后端确认不存在的目录归入缺失集合 |
 | `src-tauri/src/modules/fs/file.rs` | [终端路径历史](features/终端路径历史.md) | 通用文件读写 | `fs_paths_exist` 批量探测目录是否存在（仅 `NotFound` 视为缺失）；其余为文件读写与 stat |
+| `src-tauri/src/modules/fs/index.rs` | [文件资源管理器](features/文件资源管理器.md) | 无 | 按根文件索引缓存与 `IndexKey.include_ignored` 全量/过滤遍历；`covers` 按索引模式决定变更失效范围 |
+| `src-tauri/src/modules/fs/search.rs` | [文件资源管理器](features/文件资源管理器.md) | 无 | `fs_search` 模糊搜索与 `fs_list_files` 相对路径列表；`run_search` 使用全量索引，`run_list_files` 保持过滤遍历 |
 | `src/modules/terminal/path-history/PathHistoryDialog.tsx` | [终端路径历史](features/终端路径历史.md) | [终端光标与焦点](features/终端光标与焦点.md) | Ctrl+E 最近路径弹窗；打开时触发一次存在性扫描；长路径按 Canvas 视觉宽度压缩，原始路径继续用于选择；关闭时阻止 Radix 自动焦点还原 |
 | `src/modules/command-palette/lib/mode.ts` | [命令面板](features/命令面板.md) | [终端路径历史](features/终端路径历史.md) | `>` 前缀路径模式解析与 `#`/`?` 查询分流 |
 | `src/modules/i18n/locales/zh/settings/models.ts` | [AI模型配置](features/AI模型配置.md) | 中文文案 | 与英文词典同构 |

@@ -207,7 +207,7 @@ fn search_empty_query_returns_empty() {
 }
 
 #[test]
-fn search_prunes_node_modules() {
+fn search_includes_pruned_directories() {
     let fx = FsFixture::new();
     fx.write("node_modules/lodash/index.js", "");
     fx.write("src/index.js", "");
@@ -215,7 +215,25 @@ fn search_prunes_node_modules() {
     let res = fs_search(fx.root_str(), "index".into(), None, None, None).expect("search");
     let rels: Vec<&str> = res.hits.iter().map(|h| h.rel.as_str()).collect();
     assert!(rels.iter().any(|r| r.starts_with("src/")));
-    assert!(!rels.iter().any(|r| r.starts_with("node_modules")));
+    assert!(rels.iter().any(|r| r.starts_with("node_modules")));
+}
+
+#[test]
+fn search_includes_gitignored_files_and_directories() {
+    if !git_available() {
+        return;
+    }
+    let fx = GitRepoFixture::new();
+    fx.write_file(".gitignore", "ignored.txt\nbuild/\n");
+    fx.write_file("kept.txt", "");
+    fx.write_file("ignored.txt", "");
+    fx.write_file("build/out.js", "");
+
+    let ignored = fs_search(fx.repo_str(), "ignored".into(), None, None, None).expect("search");
+    assert!(ignored.hits.iter().any(|h| h.rel == "ignored.txt"));
+
+    let built = fs_search(fx.repo_str(), "out".into(), None, None, None).expect("search");
+    assert!(built.hits.iter().any(|h| h.rel == "build/out.js"));
 }
 
 #[test]
@@ -261,6 +279,20 @@ fn list_files_max_depth_clamps() {
     let res = fs_list_files(fx.root_str(), None, Some(1), None, None).expect("list");
     assert!(res.files.contains(&"shallow.txt".to_string()));
     assert!(!res.files.iter().any(|f| f.contains("deep.txt")));
+}
+
+#[test]
+fn list_files_keeps_filtering_ignored_and_pruned_entries() {
+    let fx = FsFixture::new();
+    std::fs::write(fx.root.join(".ignore"), "ignored.txt\n").unwrap();
+    fx.write("ignored.txt", "");
+    fx.write("node_modules/pkg/index.js", "");
+    fx.write("kept.txt", "");
+
+    let res = fs_list_files(fx.root_str(), None, None, None, None).expect("list");
+    assert!(res.files.contains(&"kept.txt".to_string()));
+    assert!(!res.files.contains(&"ignored.txt".to_string()));
+    assert!(!res.files.iter().any(|f| f.starts_with("node_modules/")));
 }
 
 #[test]
