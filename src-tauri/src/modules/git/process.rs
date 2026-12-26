@@ -297,21 +297,10 @@ where
         .map(|arg| arg.as_ref().to_os_string())
         .collect();
     let mut cmd = build_git_command(workspace, cwd, &args)?;
-    cmd.env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_ASKPASS", "")
-        .env("SSH_ASKPASS", "")
-        .env("SSH_ASKPASS_REQUIRE", "")
-        .env("DISPLAY", "")
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("GCM_INTERACTIVE", "Never")
-        .env("GCM_PROVIDER", "")
-        .env("LC_ALL", "C")
-        .stdin(Stdio::null())
+    apply_git_env(&mut cmd, extra_env);
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    for (key, value) in extra_env {
-        cmd.env(key, value);
-    }
     crate::modules::proc::hide_console(&mut cmd);
 
     let captured = capture::run(
@@ -337,6 +326,46 @@ where
         timed_out: captured.timed_out,
         truncated: captured.stdout_truncated,
     })
+}
+
+fn apply_git_env(cmd: &mut Command, extra_env: &[(String, String)]) {
+    cmd.env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_ASKPASS", "")
+        .env("SSH_ASKPASS", "")
+        .env("SSH_ASKPASS_REQUIRE", "")
+        .env("DISPLAY", "")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GCM_INTERACTIVE", "Never")
+        .env("GCM_PROVIDER", "")
+        .env_remove("LC_ALL");
+    for (key, value) in git_locale_env(|k| std::env::var(k).ok()) {
+        cmd.env(key, value);
+    }
+    for (key, value) in extra_env {
+        cmd.env(key, value);
+    }
+}
+
+fn is_utf8_locale(value: &str) -> bool {
+    let up = value.to_ascii_uppercase();
+    up.contains("UTF-8") || up.contains("UTF8")
+}
+
+#[cfg(target_os = "macos")]
+const FALLBACK_UTF8_LOCALE: &str = "en_US.UTF-8";
+#[cfg(not(target_os = "macos"))]
+const FALLBACK_UTF8_LOCALE: &str = "C.UTF-8";
+
+/// Force English git messages via LC_MESSAGES (error classification matches
+/// them) while keeping a UTF-8 character locale for hooks: under LC_ALL=C,
+/// GNU grep -P fails to compile patterns like `[\x{4e00}-\x{9fff}]`, so Chinese
+/// commit-msg hooks reject every message.
+fn git_locale_env(lookup: impl Fn(&str) -> Option<String>) -> Vec<(&'static str, String)> {
+    let ctype = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .find_map(|key| lookup(key).filter(|value| is_utf8_locale(value)))
+        .unwrap_or_else(|| FALLBACK_UTF8_LOCALE.to_string());
+    vec![("LC_MESSAGES", "C".to_string()), ("LC_CTYPE", ctype)]
 }
 
 fn build_git_command(
@@ -422,16 +451,19 @@ mod tests {
     #[cfg(windows)]
     use super::build_git_command;
     use super::{
-        classify_auth_error, decode_text, parse_git_version, prune_expired_availability_entries,
-        version_meets_minimum, Availability, AvailabilityCache, AVAILABILITY_TTL,
+        apply_git_env, classify_auth_error, decode_text, git_locale_env, is_utf8_locale,
+        parse_git_version, prune_expired_availability_entries, version_meets_minimum, Availability,
+        AvailabilityCache, AVAILABILITY_TTL, FALLBACK_UTF8_LOCALE,
     };
     use crate::modules::git::errors::GitError;
     use crate::modules::git::types::TextSource;
     #[cfg(windows)]
     use crate::modules::workspace::WorkspaceEnv;
     use std::collections::HashMap;
+    use std::ffi::OsStr;
     #[cfg(windows)]
     use std::ffi::OsString;
+    use std::process::Command;
     use std::time::{Duration, Instant};
 
     #[test]
@@ -634,5 +666,97 @@ mod tests {
         let mut within = vec![b'a'; 8191];
         within.push(0);
         assert!(matches!(decode_text(within), TextSource::Binary));
+    }
+
+    #[test]
+    fn git_locale_env_forces_english_messages_and_utf8_ctype() {
+        let env = git_locale_env(|_| None);
+        assert!(env.contains(&("LC_MESSAGES", "C".to_string())));
+        assert!(env.iter().all(|(key, _)| *key != "LC_ALL"));
+        let ctype = env
+            .iter()
+            .find(|(key, _)| *key == "LC_CTYPE")
+            .map(|(_, value)| value.as_str())
+            .expect("LC_CTYPE set");
+        assert!(is_utf8_locale(ctype));
+    }
+
+    #[test]
+    fn git_locale_env_preserves_inherited_utf8_ctype() {
+        let cases: [(&[(&str, &str)], &str); 4] = [
+            (
+                &[("LC_ALL", "zh_CN.UTF-8"), ("LANG", "C")],
+                "zh_CN.UTF-8",
+            ),
+            (&[("LC_CTYPE", "en_US.UTF-8")], "en_US.UTF-8"),
+            (&[("LANG", "ja_JP.utf8")], "ja_JP.utf8"),
+            (&[("LC_ALL", "C"), ("LANG", "en_US.UTF-8")], "en_US.UTF-8"),
+        ];
+        for (vars, expected) in cases {
+            let env = git_locale_env(|key| {
+                vars.iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| (*v).to_string())
+            });
+            assert_eq!(
+                env.iter()
+                    .find(|(key, _)| *key == "LC_CTYPE")
+                    .map(|(_, value)| value.as_str()),
+                Some(expected),
+                "vars: {vars:?}"
+            );
+            assert_eq!(
+                env.iter()
+                    .find(|(key, _)| *key == "LC_MESSAGES")
+                    .map(|(_, value)| value.as_str()),
+                Some("C")
+            );
+        }
+    }
+
+    #[test]
+    fn git_locale_env_falls_back_to_utf8_when_locale_is_not_utf8() {
+        let env = git_locale_env(|key| match key {
+            "LC_ALL" => Some("C".to_string()),
+            "LANG" => Some("POSIX".to_string()),
+            _ => None,
+        });
+        let ctype = env
+            .iter()
+            .find(|(key, _)| *key == "LC_CTYPE")
+            .map(|(_, value)| value.as_str());
+        assert_eq!(ctype, Some(FALLBACK_UTF8_LOCALE));
+        assert!(is_utf8_locale(FALLBACK_UTF8_LOCALE));
+    }
+
+    #[test]
+    fn apply_git_env_removes_lc_all_and_sets_locale_and_extra_env() {
+        let mut cmd = Command::new("git");
+        cmd.env("LC_ALL", "C");
+        apply_git_env(
+            &mut cmd,
+            &[("TERAX_SSH_PASSPHRASE".to_string(), "secret".to_string())],
+        );
+        let envs: HashMap<&OsStr, Option<&OsStr>> = cmd.get_envs().collect();
+        assert_eq!(envs.get(OsStr::new("LC_ALL")), Some(&None));
+        assert_eq!(
+            envs.get(OsStr::new("LC_MESSAGES")),
+            Some(&Some(OsStr::new("C")))
+        );
+        let ctype = envs
+            .get(OsStr::new("LC_CTYPE"))
+            .copied()
+            .flatten()
+            .and_then(|value| value.to_str())
+            .expect("LC_CTYPE set");
+        assert!(is_utf8_locale(ctype));
+        assert_eq!(
+            envs.get(OsStr::new("TERAX_SSH_PASSPHRASE")),
+            Some(&Some(OsStr::new("secret")))
+        );
+        assert_eq!(
+            envs.get(OsStr::new("GIT_TERMINAL_PROMPT")),
+            Some(&Some(OsStr::new("0")))
+        );
     }
 }

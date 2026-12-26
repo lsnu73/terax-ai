@@ -134,3 +134,8 @@
   - 违反代价：长标题或长元信息会把列表区压到 0 高度；外层截断后没有可滚动区域，鼠标滚轮失效，用户看不到也点不到列表内容。
   - 强制点：`src/modules/git-history/GitHistoryPane.tsx:900` 的头部 `max-h-[30vh] overflow-y-auto`；`:963` 和 `:1028` 的文件区 `min-h-[7rem]` 与内部滚动容器。同类「头部 + 列表」弹窗照此结构实现。
   - 代码索引：见 [atlas/features/Git历史与提交差异.md](../atlas/features/Git历史与提交差异.md)；坑点见 [pitfalls/2026-12-13-提交详情弹窗头部不封顶挤掉文件列表.md](pitfalls/2026-12-13-提交详情弹窗头部不封顶挤掉文件列表.md)。
+
+- **INV-027** git 子进程环境必须用 `LC_MESSAGES=C` 保持 git 自身消息为英文，同时为 git 启动的钩子保留 UTF-8 字符 locale；禁止设置 `LC_ALL=C` 或任何把 `LC_CTYPE` 压成 C 的 locale 变量。
+  - 违反代价：钩子脚本继承 C locale 后，GNU grep -P 的 Unicode 字符类无法编译，中文提交信息被误判为非中文并拒绝提交；若去掉 `LC_MESSAGES=C`，本地化的 git 报错会让 `classify_auth_error` 与 `nothing_to_commit` 的英文匹配失效。
+  - 强制点：`src-tauri/src/modules/git/process.rs` 的 `apply_git_env` 移除 `LC_ALL` 并写入 `git_locale_env` 的结果；`git_locale_env` 从继承的 `LC_ALL`、`LC_CTYPE`、`LANG` 取第一个 UTF-8 locale 写入 `LC_CTYPE`，缺失时回退 `C.UTF-8` 或 macOS 的 `en_US.UTF-8`；单元测试锁定 `LC_ALL` 移除、`LC_MESSAGES=C` 与 `LC_CTYPE` 为 UTF-8。
+  - 代码索引：见 [atlas/features/源代码管理.md](../atlas/features/源代码管理.md)；坑点见 [pitfalls/2026-12-26-LC_ALL导致中文提交钩子误判.md](pitfalls/2026-12-26-LC_ALL导致中文提交钩子误判.md)。

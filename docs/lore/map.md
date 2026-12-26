@@ -172,9 +172,10 @@
 - 关键依赖：[前端 source-control] →（invoke）→ [git 模块] →（spawn）→ 系统 git/ssh。两条隐性依赖：
   1. `process.rs` 的 `run_git_uncached` 基线清空 `SSH_ASKPASS`/`SSH_ASKPASS_REQUIRE`/`DISPLAY` 并置 `GIT_TERMINAL_PROMPT=0`；askpass 解锁环境必须在基线**之后**经 `run_git_with_env` 的 `extra_env` 叠加——改基线或调换顺序会把加密 SSH key 的解锁链路一并禁掉。
   2. WSL 场景 `wsl.exe` 不转发进程环境，askpass 的脚本路径与密码依赖 `WSLENV` token（`SSH_ASKPASS/up` 等）；新增 askpass 相关变量必须同步加 token，同 pitfalls/2026-11-11-WSL丢失块模式环境变量.md 的教训。
+  3. `process.rs` 的 `apply_git_env` 为所有 git 子进程移除 `LC_ALL`，并经 `git_locale_env` 设置 `LC_MESSAGES=C` 与 UTF-8 `LC_CTYPE`（INV-027）：git 自身消息必须保持英文供错误匹配，钩子又必须拿到 UTF-8 字符 locale；改动 locale 基线或恢复 `LC_ALL=C` 会让依赖 `grep -P` Unicode 字符类的 commit-msg 等钩子拒绝中文提交信息，见 pitfalls/2026-12-26-LC_ALL导致中文提交钩子误判.md。
 - 代码索引：见 [atlas/features/源代码管理.md](../atlas/features/源代码管理.md)
 - 决策依据：见 decisions/2026-11-15-加密SSH key推送用askpass脚本解锁.md、decisions/2026-11-15-远程操作失败改为通知展示.md、decisions/2026-12-06-上游分支缺失时按同名远程分支推断.md
-- 易错点：见 pitfalls/2026-11-15-无TTY下加密SSH key被静默跳过.md；上游推断只在同名远程跟踪分支已存在时生效，且不写入 `branch.<名称>.remote/merge`，不要把推断结果当作已配置的上游回写仓库。
+- 易错点：见 pitfalls/2026-11-15-无TTY下加密SSH key被静默跳过.md、pitfalls/2026-12-26-LC_ALL导致中文提交钩子误判.md；上游推断只在同名远程跟踪分支已存在时生效，且不写入 `branch.<名称>.remote/merge`，不要把推断结果当作已配置的上游回写仓库。
 
 ### Git 历史与提交差异  `src/modules/git-history/`、`src/modules/editor/GitDiffPane.tsx`、`src/modules/editor/lib/diffSigns.ts`
 - 职责：独立标签页浏览提交图与历史列表，Ctrl+F 过滤提交，点击提交查看详情与文件差异；工作区与提交文件差异在行号左侧标出 `+`/`-`。

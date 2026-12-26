@@ -22,7 +22,7 @@ src-tauri/
         │   ├── askpass.rs — [源代码管理] SSH askpass 临时脚本与密码环境变量注入，guard drop 清理
         │   ├── commands.rs — [源代码管理] git Tauri 命令注册；`git_push` 接受可选 passphrase（次：Git 历史与提交差异等）
         │   ├── operations.rs — [源代码管理] `push` 支持可选 passphrase；跟踪配置缺失时按同名远程分支推断上游并显式推送/拉取；status/diff/log/discard 等 git 操作（次：Git 历史与提交差异等）
-        │   └── process.rs — [源代码管理] git 进程封装：禁交互环境基线、`run_git_with_env` 叠加 askpass 环境（次：git 模块共用）
+        │   └── process.rs — [源代码管理] git 进程封装：禁交互与 locale 环境基线、`apply_git_env`/`git_locale_env` 组装子进程环境、`run_git_with_env` 叠加 askpass 环境（次：git 模块共用）
         ├── net/
         │   └── clients.rs — [代理] reqwest 客户端缓存，代理地址纳入缓存键（次：AI 会话）
         ├── proxy.rs — [代理] 代理软件进程检测与启动
@@ -422,7 +422,7 @@ src/
 | `src/modules/editor/GitDiffPane.tsx` | [Git 历史与提交差异](features/Git历史与提交差异.md) | [源代码管理](features/源代码管理.md) | 提交与工作区差异视图：merge view、二进制/大文件回退、差异符号 gutter |
 | `src/modules/editor/lib/diffSigns.ts` | [Git 历史与提交差异](features/Git历史与提交差异.md) | 无 | 新增/删除行纯函数与行号左侧 `+`/`-` gutter |
 | `src-tauri/src/modules/git/askpass.rs` | [源代码管理](features/源代码管理.md) | 无 | SSH askpass 临时脚本与密码环境变量注入，guard drop 清理 |
-| `src-tauri/src/modules/git/process.rs` | [源代码管理](features/源代码管理.md) | git 模块共用 | git 进程封装：禁交互环境基线、`run_git_with_env` 叠加 askpass 环境 |
+| `src-tauri/src/modules/git/process.rs` | [源代码管理](features/源代码管理.md) | git 模块共用 | git 进程封装：禁交互与 locale 环境基线、`apply_git_env`/`git_locale_env` 组装子进程环境、`run_git_with_env` 叠加 askpass 环境 |
 | `src-tauri/src/modules/git/operations.rs` | [源代码管理](features/源代码管理.md) | Git 历史与提交差异等 | `push` 支持可选 passphrase；跟踪配置缺失时按同名远程分支推断上游并显式推送/拉取；status/diff/log/discard 等 git 操作 |
 | `src-tauri/src/modules/git/commands.rs` | [源代码管理](features/源代码管理.md) | Git 历史与提交差异等 | git Tauri 命令注册；`git_push` 接受可选 passphrase |
 | `src/modules/ai/config/prompts.ts` | [AI提交信息生成](features/AI提交信息生成.md) | [AI模型配置](features/AI模型配置.md) | 内置提示词全文与取值（会话 full/lite + 提交信息） |
