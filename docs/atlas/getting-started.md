@@ -1,6 +1,6 @@
 # 开发指南
 
-- 最后校验：2026-11-03
+- 最后校验：2026-12-26
 - 验证平台：Windows 11，Git Bash
 
 > 目标：新人照做即可跑起来。本页命令均实际执行过；未执行的构建与发布命令已显式标记。
@@ -74,22 +74,33 @@ pnpm tauri build
 
 ### 同步版本与创建标签
 
+查看全部参数：
+
+```bash
+pnpm release:version --help
+```
+
 只同步版本文件，以下示例以 `0.9.1` 为例：
 
 ```bash
 pnpm release:version 0.9.1
+pnpm release:version --minor
 node scripts/release-version.mjs --check v0.9.1
 ```
 
-脚本会同步 `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock`，不会修改独立的 Ghostty core 包或第三方依赖版本。只接受稳定的 `x.y.z` 版本。
+脚本会同步 `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 的 `[package]` 与 `[workspace.package]`，以及 `src-tauri/Cargo.lock` 中 `terax`、`terax-cli`、`terax-control-protocol` 三个工作区包，共七处版本；不会修改独立版本的 `packages/ghostty-core` 包或第三方依赖版本。
+
+- 版本可带 `V`/`v` 前缀，格式为 `x.y.z` 或 `x.y.z-预发布标识`；`--major`/`-M`、`--minor`/`-m`、`--patch`/`-p` 按当前稳定版本累加，累加只接受稳定版本。
+- `--check [版本]` 只读校验七处版本一致；带版本参数时同时校验是否与期望版本一致，`v0.9.1` 与 `0.9.1` 都接受。
+- 若 `src-tauri/crates/*/Cargo.toml` 出现显式 `version = "..."` 且不在脚本的 `VERSION_FILES` 中，脚本会拒绝执行。
 
 如需同时创建发布提交和标签，在干净工作区执行：
 
 ```bash
-pnpm release:version 0.9.1 --commit --tag
+pnpm release:version 0.9.1 --commit
 ```
 
-该命令只暂存四个版本文件，创建 `chore(release): v0.9.1` 提交和 `v0.9.1` 标签，不会自动推送。版本同步、提交和标签流程已在临时仓库测试，本次未在真实仓库创建发布提交或标签。
+该命令只暂存四个版本文件，创建 `chore(release): 发布 v0.9.1` 提交和 `v0.9.1` 标签，不会自动推送；`--commit` 已默认创建标签，`--tag` 仅可与 `--commit` 一起使用，单独使用会报错。脚本会拒绝不干净的工作区，以及已存在的 `v0.9.1`、`V0.9.1`、`0.9.1` 同名标签。版本同步、提交和标签流程已在临时仓库测试，本次未在真实仓库创建发布提交或标签。
 
 确认提交和标签后手动推送。以下命令会触发公开发布，本次未执行：
 
